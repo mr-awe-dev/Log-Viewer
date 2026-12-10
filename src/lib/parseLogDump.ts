@@ -196,6 +196,29 @@ function isPayload(value: unknown): boolean {
   return value !== null && typeof value === 'object' && Object.keys(value).length > 0
 }
 
+function deepParseJsonStrings(value: unknown, depth = 0): unknown {
+  if (depth > 6) return value
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return value
+    try {
+      return deepParseJsonStrings(JSON.parse(trimmed), depth + 1)
+    } catch {
+      return value
+    }
+  }
+  if (Array.isArray(value)) return value.map((item) => deepParseJsonStrings(item, depth + 1))
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [
+        key,
+        deepParseJsonStrings(item, depth + 1),
+      ]),
+    )
+  }
+  return value
+}
+
 function extractPayload(message: string): { value: unknown; start: number } | undefined {
   for (const variant of variants(message)) {
     const text = variant.text
@@ -206,7 +229,7 @@ function extractPayload(message: string): { value: unknown; start: number } | un
       if (!slice) continue
       try {
         const value: unknown = JSON.parse(slice)
-        if (isPayload(value)) return { value, start: variant.map[start] }
+        if (isPayload(value)) return { value: deepParseJsonStrings(value), start: variant.map[start] }
       } catch {
         // not JSON at this position, keep scanning
       }

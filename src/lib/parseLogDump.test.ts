@@ -190,4 +190,28 @@ describe('parseLogDump', () => {
     expect(first.duplicateOf).toBeUndefined()
     expect(second.duplicateOf).toBe(first.fromNo)
   })
+
+  it('deep-parses JSON strings inside the payload', () => {
+    const payload = [
+      {
+        request: JSON.stringify({ requestId: 'R1', endpoint: 'http://x/api' }),
+        response: JSON.stringify({
+          code: 'CLIENT_ERROR',
+          responseBody: JSON.stringify({ status: 'failed', message: 'Already Have SP package' }),
+          durationMillis: 71,
+        }),
+        durationMillis: 71,
+        isError: true,
+      },
+    ]
+    const line = `2026-12-10T20:33:04.932+07:00  INFO 1 --- [sell-voucher] [ Thread-1] i.c.x.l.r.config.RestClientException : [trx-std-outlog][http-client-log]${JSON.stringify(payload)}`
+    const result = parseLogDump(entries([[1, line]]))
+    const entry = result.timeline[0]
+    if (entry.kind !== 'entry') throw new Error('expected entry')
+    const first = (entry.payload as Record<string, unknown>[])[0]
+    expect(first.request).toEqual({ requestId: 'R1', endpoint: 'http://x/api' })
+    const response = first.response as Record<string, unknown>
+    expect(response.code).toBe('CLIENT_ERROR')
+    expect(response.responseBody).toEqual({ status: 'failed', message: 'Already Have SP package' })
+  })
 })
