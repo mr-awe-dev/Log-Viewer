@@ -172,6 +172,30 @@ describe('parseLogDump', () => {
     expect(result.timeline).toHaveLength(2)
   })
 
+  it('parses entries without the leading number line', () => {
+    const input = [
+      '12-10 21:37:20.148',
+      '__CONTENT__:{"data":{"RequestID":"65755443-0d64-46c8-86fa-69af297624cd","StatusCode":200},"level":"info","msg":"apps"}Hide ',
+    ].join('\n')
+    expect(isLogDump(input)).toBe(true)
+    const result = parseLogDump(input)
+    expect(result.timeline).toHaveLength(1)
+    const block = result.timeline[0]
+    if (block.kind !== 'block') throw new Error('expected block')
+    const json = block.json as { data: { RequestID: string } }
+    expect(json.data.RequestID).toBe('65755443-0d64-46c8-86fa-69af297624cd')
+  })
+
+  it('collects voucherInfo vouchers in dump mode', () => {
+    const input = [
+      '12-10 21:37:20.148',
+      '__CONTENT__:  "checkVoucherRs": {"voucherInfo":[{"msisdn":"628111","voucherTypeCode":"T1"}]}Hide',
+    ].join('\n')
+    const result = parseLogDump(input)
+    expect(result.vouchers).toHaveLength(1)
+    expect(result.vouchers[0].msisdn).toBe('628111')
+  })
+
   it('marks duplicate JSON blocks', () => {
     const input = entries([
       [1, '{'],

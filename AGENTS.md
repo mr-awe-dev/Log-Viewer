@@ -195,6 +195,15 @@ Log-dump rules:
 - Logger filter removed from the UI.
 - 35 tests pass; lint and build clean.
 
+### 2026-12-10 (entries without number line)
+
+- Bug: a dump entry shaped `DD-MM HH:MM:SS.mmm` + `__CONTENT__:...` (no leading
+  number line) fell through to the voucher parser and showed "Gagal membaca log".
+- `splitEntries` now accepts the received-time-only header (number auto-assigned),
+  `isLogDump` accepts one or more entries, and `collectVouchers` also reads
+  `voucherInfo` so voucher logs with a timestamp line still fill the Voucher tab.
+- 38 tests pass; lint and build clean.
+
 ## Dev server gotcha
 
 On this machine, the Vite dev server's in-memory transform cache has gone stale

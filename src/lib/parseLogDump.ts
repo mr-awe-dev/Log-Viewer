@@ -92,13 +92,19 @@ function splitEntries(input: string): RawEntry[] {
       i += 2
       continue
     }
+    if (RECEIVED_RE.test(a) && b?.startsWith('__CONTENT__')) {
+      current = { no: entries.length + 1, receivedAt: a, content: cleanLine(b) }
+      entries.push(current)
+      i += 1
+      continue
+    }
     if (current && lines[i].trim()) current.content += '\n' + cleanLine(lines[i])
   }
   return entries
 }
 
 export function isLogDump(input: string): boolean {
-  return splitEntries(input).length >= 2
+  return splitEntries(input).length >= 1
 }
 
 function assignTimes(times: (string | null)[]): (string | null)[] {
@@ -253,7 +259,7 @@ function collectVouchers(blocks: unknown[]): Voucher[] {
     }
     if (!node || typeof node !== 'object') return
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-      if (key === 'insertVoucherList') {
+      if (key === 'insertVoucherList' || key === 'voucherInfo') {
         const items = Array.isArray(value) ? value : [value]
         for (const item of items) {
           if (!item || typeof item !== 'object') continue
