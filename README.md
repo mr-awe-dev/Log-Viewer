@@ -1,54 +1,29 @@
 # Log Viewer
 
-Web tool to turn raw voucher logs into readable JSON and a voucher table.
+Web tool untuk membuat log mentah lebih mudah dibaca dan dianalisa. Semua diproses di browser (client-side); tidak ada backend dan log tidak dikirim ke mana-mana.
 
-Paste a log like:
+## Tujuan
 
-```
-__CONTENT__:   "checkVoucherRs": {"voucherInfo":[{...}]}Hide
-```
+Mempercepat troubleshooting dari log aplikasi (mis. Spring Boot): menemukan akar masalah tanpa harus membaca baris log mentah yang panjang, ter-escape, atau berselang-seling antar thread.
 
-and get pretty-printed JSON plus a table of `msisdn`, type, price, effective,
-expiration and balance. Fully client-side, no backend.
+## Fungsi
 
-## Stack
+- **Konversi log voucher** - log berformat `__CONTENT__: ... Hide` diubah menjadi JSON rapi dan tabel voucher (`msisdn`, tipe, harga, efektif, kedaluwarsa, saldo).
+- **Dump log bernomor** - mendukung format `nomor / timestamp / __CONTENT__:...`:
+  - timeline diurutkan menurut timestamp, jadi alur antar thread terbaca kronologis;
+  - fragmen JSON multi-baris digabung menjadi satu blok utuh;
+  - stack trace dilipat menjadi satu baris collapsible;
+  - blok JSON duplikat ditandai dan terlipat.
+- **Payload terstruktur** - JSON tertanam di dalam pesan (termasuk yang kutipnya ter-escape) diekstrak dan ditampilkan key/value.
+- **Filter & pencarian** - cari teks, filter level (INFO/WARN/ERROR/DEBUG), kategori (SOA, HTTP, SQL, KPI, Callback, Publish), thread, dan filter lambat (gap waktu ≥ 500 ms / 1 s / 5 s).
+- **Grouping** - kelompokkan timeline per Request ID atau MSISDN.
+- **Ringkasan transaksi** - request ID, MSISDN, tipe voucher, harga, response, status, dan durasi per transaksi.
+- **Panel HTTP calls** - endpoint, status, dan durasi tiap panggilan HTTP.
+- **Analisa error** - ringkasan error per pesan dengan hitungan, konteks 8 baris sebelum error, navigasi antar masalah (tombol atau shortcut `n`/`p`).
+- **Delta waktu** - selisih waktu antar entri untuk menemukan titik lambat.
+- **Tampilan** - tema terang/gelap, bahasa Indonesia/Inggris, wrap JSON, copy, dan panel log mentah bisa disembunyikan.
 
-Vite + React + TypeScript + Tailwind CSS v4, tested with Vitest.
+## Catatan
 
-## Development
-
-```sh
-npm install
-npm run dev
-```
-
-## Checks
-
-```sh
-npm test
-npm run lint
-npm run build
-```
-
-## Deploy to Cloudflare Pages
-
-Git integration:
-
-1. Push this repo to GitHub.
-2. In Cloudflare Pages choose **Connect to Git** and select the repo.
-3. Framework preset: **Vite**.
-4. Build command: `npm run build`.
-5. Build output directory: `dist`.
-
-Every push to the production branch deploys; other branches get preview URLs.
-
-Manual deploy alternative:
-
-```sh
-npm run build
-npx wrangler pages deploy dist --project-name=<project-name>
-```
-
-## Design
-
-See `docs/specs/2026-12-10-voucher-log-viewer-design.md`.
+- Input terakhir disimpan di `localStorage` browser, jadi refresh tidak menghapus log yang sedang dianalisa. Data tetap lokal di perangkat Anda.
+- Mendukung satu log per input.
