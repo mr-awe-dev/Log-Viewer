@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_DUMP } from '../sample'
-import { buildSummary, errorStats, extractMsisdn, extractRequestId, groupTimeline } from './analyze'
+import { buildSummary, errorStats, extractMsisdn, extractRequestId, groupTimeline, isProblem } from './analyze'
 import type { TimelineItem } from './parseLogDump'
 import { parseLogDump } from './parseLogDump'
 
@@ -68,5 +68,14 @@ describe('analyze', () => {
   it('reports no issues for a clean timeline', () => {
     const stats = errorStats(timeline)
     expect(stats).toEqual({ warn: 0, error: 0, failedBlocks: 0 })
+  })
+
+  it('classifies problem items', () => {
+    expect(isProblem({ kind: 'entry', no: 1, time: null, type: 'spring', level: 'ERROR', message: '' })).toBe(true)
+    expect(isProblem({ kind: 'entry', no: 1, time: null, type: 'spring', level: 'WARN', message: '' })).toBe(true)
+    expect(isProblem({ kind: 'entry', no: 1, time: null, type: 'spring', level: 'INFO', message: '' })).toBe(false)
+    expect(isProblem({ kind: 'block', fromNo: 1, toNo: 2, time: null, json: {}, error: 'bad' })).toBe(true)
+    expect(isProblem({ kind: 'block', fromNo: 1, toNo: 2, time: null, json: {} })).toBe(false)
+    expect(isProblem({ kind: 'trace', fromNo: 1, toNo: 2, time: null, title: 'boom', lines: [] })).toBe(true)
   })
 })

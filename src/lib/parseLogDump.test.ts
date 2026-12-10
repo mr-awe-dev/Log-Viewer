@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { SAMPLE_DUMP } from '../sample'
 import { isLogDump, parseLogDump } from './parseLogDump'
 
+function entries(lines: [number, string][]): string {
+  return lines
+    .map(([no, content]) => [String(no), '12-10 12:18:56.012', `__CONTENT__:${content}`].join('\n'))
+    .join('\n')
+}
+
 describe('parseLogDump', () => {
   it('detects the numbered dump format', () => {
     expect(isLogDump(SAMPLE_DUMP)).toBe(true)
@@ -134,5 +140,35 @@ describe('parseLogDump', () => {
     const entry = result.timeline[0]
     if (entry.kind !== 'entry') throw new Error('expected entry')
     expect(entry.payload).toBeUndefined()
+  })
+
+  it('folds stack trace lines into one trace item', () => {
+    const input = entries([
+      [1, '2026-12-10T12:18:55.700+07:00  ERROR 1 --- [app] [exec-1] c.x.Foo : java.lang.NullPointerException: boom'],
+      [2, '    at com.xl.Foo.bar(Foo.java:10)'],
+      [3, '    at com.xl.Foo.main(Foo.java:5)'],
+      [4, '    Caused by: java.lang.IllegalStateException: inner'],
+    ])
+    const result = parseLogDump(input)
+    const traces = result.timeline.filter((item) => item.kind === 'trace')
+    expect(traces).toHaveLength(1)
+    const trace = traces[0]
+    if (trace.kind !== 'trace') throw new Error('expected trace')
+    expect(trace.fromNo).toBe(1)
+    expect(trace.toNo).toBe(4)
+    expect(trace.level).toBe('ERROR')
+    expect(trace.lines).toHaveLength(3)
+    expect(trace.title).toContain('NullPointerException')
+    expect(result.timeline).toHaveLength(1)
+  })
+
+  it('does not fold continuation lines into non-error entries', () => {
+    const input = entries([
+      [1, '2026-12-10T12:18:55.700+07:00  INFO 1 --- [app] [exec-1] c.x.Foo : hello world'],
+      [2, '    at com.xl.Foo.bar(Foo.java:10)'],
+    ])
+    const result = parseLogDump(input)
+    expect(result.timeline.filter((item) => item.kind === 'trace')).toHaveLength(0)
+    expect(result.timeline).toHaveLength(2)
   })
 })

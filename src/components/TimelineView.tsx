@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { Lang } from '../i18n'
 import { strings } from '../i18n'
 import type { GroupMode } from '../lib/analyze'
-import { buildSummary, errorStats, groupTimeline, itemText } from '../lib/analyze'
+import { buildSummary, errorStats, groupTimeline, isProblem, itemText } from '../lib/analyze'
 import type { TimelineItem } from '../lib/parseLogDump'
 import { SummaryPanel } from './SummaryPanel'
 
@@ -55,6 +55,7 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
   const [thread, setThread] = useState('ALL')
   const [logger, setLogger] = useState('ALL')
   const [groupMode, setGroupMode] = useState<GroupMode>('off')
+  const [onlyProblems, setOnlyProblems] = useState(false)
 
   const threads = useMemo(() => {
     const set = new Set<string>()
@@ -75,6 +76,7 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
     const needle = query.trim().toLowerCase()
     return timeline.filter((item) => {
       if (needle && !itemText(item).toLowerCase().includes(needle)) return false
+      if (onlyProblems && !isProblem(item)) return false
       if (item.kind === 'entry') {
         if (level !== 'ALL' && item.level !== level) return false
         if (thread !== 'ALL' && item.thread !== thread) return false
@@ -85,7 +87,7 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
       if (thread !== 'ALL' && item.thread !== thread) return false
       return true
     })
-  }, [timeline, query, level, thread, logger])
+  }, [timeline, query, level, thread, logger, onlyProblems])
 
   const groups = useMemo(() => groupTimeline(filtered, groupMode), [filtered, groupMode])
 
@@ -99,7 +101,51 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
     }, 60)
   }
 
+  function focus(key: string) {
+    if (!key) return
+    setQuery(key)
+    setLevel('ALL')
+    setThread('ALL')
+    setLogger('ALL')
+    document.getElementById('timeline-scroll')?.scrollTo({ top: 0 })
+  }
+
   function renderItem(item: TimelineItem) {
+    if (item.kind === 'trace') {
+      return (
+        <li
+          key={`t-${item.fromNo}`}
+          id={`timeline-item-${item.fromNo}`}
+          className="border-l-2 border-l-rose-500"
+        >
+          <details>
+            <summary className="flex cursor-pointer select-none flex-wrap items-center gap-2 px-4 py-2 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+              <span className="w-20 shrink-0 font-mono text-zinc-400 dark:text-zinc-500">
+                {shortTime(item.time)}
+              </span>
+              <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+                TRACE
+              </span>
+              <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500">
+                #{item.fromNo}-{item.toNo}
+              </span>
+              {item.thread ? (
+                <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                  {item.thread}
+                </span>
+              ) : null}
+              <span className="truncate font-mono text-rose-700 dark:text-rose-300">{item.title}</span>
+              <span className="ml-auto shrink-0 text-[10px] text-zinc-400 dark:text-zinc-500">
+                {t.traceLines(item.lines.length)}
+              </span>
+            </summary>
+            <pre className="overflow-y-auto whitespace-pre-wrap break-words bg-zinc-50 px-4 py-2 font-mono text-xs leading-relaxed text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300">
+              <code>{item.lines.join('\n')}</code>
+            </pre>
+          </details>
+        </li>
+      )
+    }
     if (item.kind === 'block') {
       return (
         <li key={`b-${item.fromNo}-${item.toNo}`} id={`timeline-block-${item.fromNo}`} className="flex gap-3 px-4 py-2.5">
@@ -228,6 +274,19 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
           <option value="request">{`${t.groupBy}: ${t.groupRequest}`}</option>
           <option value="msisdn">{`${t.groupBy}: ${t.groupMsisdn}`}</option>
         </select>
+        <button
+          type="button"
+          onClick={() => setOnlyProblems((prev) => !prev)}
+          aria-pressed={onlyProblems}
+          disabled={issueCount === 0}
+          className={
+            onlyProblems
+              ? 'rounded-md border border-rose-300 bg-rose-50 px-2 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-950'
+              : `${CONTROL} disabled:cursor-not-allowed disabled:opacity-40`
+          }
+        >
+          {t.onlyProblems} ({issueCount})
+        </button>
       </div>
 
       {issueCount > 0 ? (
@@ -245,9 +304,9 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
         </div>
       ) : null}
 
-      <SummaryPanel lang={lang} rows={summary} />
+      <SummaryPanel lang={lang} rows={summary} onFocus={focus} />
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div id="timeline-scroll" className="min-h-0 flex-1 overflow-auto">
         {filtered.length === 0 ? (
           <p className="p-6 text-center text-xs text-zinc-500 dark:text-zinc-400">{t.noResults}</p>
         ) : groupMode === 'off' ? (
@@ -257,7 +316,17 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
             {groups.map((group) => (
               <details key={group.key || 'other'} open className="group">
                 <summary className="cursor-pointer select-none bg-zinc-50/60 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:bg-zinc-800/40 dark:text-zinc-200 dark:hover:bg-zinc-800">
-                  <span className="font-mono">{group.key || t.groupOther}</span>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      focus(group.key)
+                    }}
+                    title={t.focusHint}
+                    className="font-mono hover:underline"
+                  >
+                    {group.key || t.groupOther}
+                  </button>
                   <span className="ml-2 font-normal text-zinc-400 dark:text-zinc-500">
                     {t.itemsCount(group.items.length)}
                   </span>

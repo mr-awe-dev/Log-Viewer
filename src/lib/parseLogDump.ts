@@ -23,7 +23,19 @@ export interface TimelineBlock {
   error?: string
 }
 
-export type TimelineItem = TimelineEntry | TimelineBlock
+export interface TimelineTrace {
+  kind: 'trace'
+  fromNo: number
+  toNo: number
+  time: string | null
+  thread?: string
+  level?: string
+  logger?: string
+  title: string
+  lines: string[]
+}
+
+export type TimelineItem = TimelineEntry | TimelineBlock | TimelineTrace
 
 export interface LogDumpJson {
   format: 'log-dump'
@@ -236,6 +248,48 @@ function collectVouchers(blocks: unknown[]): Voucher[] {
   return out
 }
 
+const EXCEPTION_RE = /^[\w.$]+(?:Exception|Error)(?::|$)/
+const CONTINUATION_RE = /^(?:at\s|Caused by:|Suppressed:|\.\.\. \d+ more)/
+
+function sameThread(a?: string, b?: string): boolean {
+  return !a || !b || a === b
+}
+
+function foldStackTraces(timeline: TimelineItem[]): TimelineItem[] {
+  const out: TimelineItem[] = []
+  for (const item of timeline) {
+    if (item.kind === 'entry' && CONTINUATION_RE.test(item.message.trim())) {
+      const last = out[out.length - 1]
+      if (last && last.kind === 'trace' && sameThread(last.thread, item.thread)) {
+        last.lines.push(item.message.trim())
+        last.toNo = item.no
+        continue
+      }
+      if (
+        last &&
+        last.kind === 'entry' &&
+        sameThread(last.thread, item.thread) &&
+        (last.level === 'ERROR' || last.level === 'WARN' || EXCEPTION_RE.test(last.message.trim()))
+      ) {
+        out[out.length - 1] = {
+          kind: 'trace',
+          fromNo: last.no,
+          toNo: item.no,
+          time: last.time,
+          ...(last.thread ? { thread: last.thread } : {}),
+          ...(last.level ? { level: last.level } : {}),
+          ...(last.logger ? { logger: last.logger } : {}),
+          title: last.message.trim(),
+          lines: [item.message.trim()],
+        }
+        continue
+      }
+    }
+    out.push(item)
+  }
+  return out
+}
+
 interface BlockDraft {
   from: number
   to: number
@@ -336,7 +390,7 @@ export function parseLogDump(input: string): LogDumpResult {
   })
 
   units.sort((a, b) => a.key - b.key || a.order - b.order)
-  const timeline = units.map((unit) => unit.item)
+  const timeline = foldStackTraces(units.map((unit) => unit.item))
 
   return {
     format: 'log-dump',

@@ -41,7 +41,14 @@ export function itemText(item: TimelineItem): string {
   if (item.kind === 'entry') {
     return item.payload !== undefined ? `${item.message} ${JSON.stringify(item.payload)}` : item.message
   }
+  if (item.kind === 'trace') return [item.title, ...item.lines].join('\n')
   return JSON.stringify(item.json) ?? ''
+}
+
+export function isProblem(item: TimelineItem): boolean {
+  if (item.kind === 'trace') return true
+  if (item.kind === 'entry') return item.level === 'ERROR' || item.level === 'WARN'
+  return Boolean(item.error)
 }
 
 function walkJson(node: unknown, visit: (record: Record<string, unknown>) => void): void {
@@ -106,7 +113,7 @@ export function buildSummary(timeline: TimelineItem[]): SummaryRow[] {
     track(requestId, time)
     track(msisdn, time)
 
-    const json = item.kind === 'block' ? item.json : item.payload
+    const json = item.kind === 'block' ? item.json : item.kind === 'entry' ? item.payload : undefined
     if (!json) continue
 
     let voucher: Record<string, unknown> | undefined
@@ -193,10 +200,11 @@ export function buildSummary(timeline: TimelineItem[]): SummaryRow[] {
 export function errorStats(timeline: TimelineItem[]): ErrorStats {
   const stats: ErrorStats = { warn: 0, error: 0, failedBlocks: 0 }
   for (const item of timeline) {
-    if (item.kind === 'entry') {
+    if (item.kind === 'entry' || item.kind === 'trace') {
+      const id = `timeline-item-${item.kind === 'entry' ? item.no : item.fromNo}`
       if (item.level === 'ERROR') {
         stats.error++
-        stats.firstId ??= `timeline-item-${item.no}`
+        stats.firstId ??= id
       } else if (item.level === 'WARN') {
         stats.warn++
       }
@@ -207,8 +215,8 @@ export function errorStats(timeline: TimelineItem[]): ErrorStats {
   }
   if (stats.firstId === undefined) {
     for (const item of timeline) {
-      if (item.kind === 'entry' && item.level === 'WARN') {
-        stats.firstId = `timeline-item-${item.no}`
+      if ((item.kind === 'entry' || item.kind === 'trace') && item.level === 'WARN') {
+        stats.firstId = `timeline-item-${item.kind === 'entry' ? item.no : item.fromNo}`
         break
       }
     }

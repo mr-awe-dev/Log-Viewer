@@ -5,11 +5,12 @@ import type { SummaryRow } from '../lib/analyze'
 interface SummaryPanelProps {
   lang: Lang
   rows: SummaryRow[]
+  onFocus?: (key: string) => void
 }
 
 const CELL = 'px-3 py-1.5 text-left whitespace-nowrap font-mono text-[11px]'
 
-export function SummaryPanel({ lang, rows }: SummaryPanelProps) {
+export function SummaryPanel({ lang, rows, onFocus }: SummaryPanelProps) {
   const t = strings[lang]
   if (rows.length === 0) return null
   return (
@@ -40,8 +41,34 @@ export function SummaryPanel({ lang, rows }: SummaryPanelProps) {
                   key={index}
                   className="border-t border-zinc-100 text-zinc-800 dark:border-zinc-800 dark:text-zinc-100"
                 >
-                  <td className={CELL}>{row.requestId ?? '-'}</td>
-                  <td className={CELL}>{row.msisdn ?? '-'}</td>
+                  <td className={CELL}>
+                    {row.requestId ? (
+                      <button
+                        type="button"
+                        onClick={() => onFocus?.(row.requestId!)}
+                        title={t.focusHint}
+                        className="hover:underline"
+                      >
+                        {row.requestId}
+                      </button>
+                    ) : (
+                      '-'
+                    )}
+                  </td>
+                  <td className={CELL}>
+                    {row.msisdn ? (
+                      <button
+                        type="button"
+                        onClick={() => onFocus?.(row.msisdn!)}
+                        title={t.focusHint}
+                        className="hover:underline"
+                      >
+                        {row.msisdn}
+                      </button>
+                    ) : (
+                      '-'
+                    )}
+                  </td>
                   <td className={CELL}>{row.voucherTypeCode ?? '-'}</td>
                   <td className={CELL}>{row.voucherPrice ?? '-'}</td>
                   <td className={CELL}>

@@ -51,6 +51,10 @@ export const strings = {
       `${warn} WARN · ${error} ERROR · ${failed} blok gagal`,
     jumpToError: 'Ke error pertama',
     ms: (n: number) => `${n} ms`,
+    onlyProblems: 'Hanya masalah',
+    traceLines: (n: number) => `${n} baris stack`,
+    focusHint: 'Klik untuk fokus ke ID ini',
+    panelLog: 'Panel log',
   },
   en: {
     title: 'Voucher Log Viewer',
@@ -102,6 +106,10 @@ export const strings = {
       `${warn} WARN · ${error} ERROR · ${failed} failed blocks`,
     jumpToError: 'Jump to first error',
     ms: (n: number) => `${n} ms`,
+    onlyProblems: 'Only problems',
+    traceLines: (n: number) => `${n} stack line${n === 1 ? '' : 's'}`,
+    focusHint: 'Click to focus on this ID',
+    panelLog: 'Log panel',
   },
 } as const
 

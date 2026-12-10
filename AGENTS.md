@@ -161,3 +161,13 @@ Log-dump rules:
 - WARN/ERROR banner with counts and "jump to first error" (`errorStats`).
 - Blocks now carry their thread, so thread filtering includes JSON blocks.
 - 26 tests pass; lint and build clean.
+
+### 2026-12-10 (troubleshooting aids)
+
+- Stack traces folded into a `trace` timeline item (`foldStackTraces`): consecutive
+  `at ...` / `Caused by:` / `Suppressed:` / `... N more` entries attach to the nearest
+  preceding ERROR/WARN/exception entry of the same thread. Rendered as a collapsible row.
+- "Hanya masalah" toggle (`isProblem`): shows only ERROR/WARN entries, traces and failed blocks.
+- Click-to-focus: group headers and summary Request ID/MSISDN cells fill the search box.
+- Raw log panel can be hidden/shown from the header; output panel expands to full width.
+- 29 tests pass; lint and build clean.

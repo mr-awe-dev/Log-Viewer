@@ -33,6 +33,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('json')
   const [lang, setLang] = useState<Lang>('id')
   const [theme, setTheme] = useState<Theme>(readTheme)
+  const [showInput, setShowInput] = useState(true)
 
   const debounced = useDebouncedValue(raw, 300)
   const parsed = useMemo(() => parseInput(debounced), [debounced])
@@ -60,18 +61,24 @@ export default function App() {
       <Header
         lang={lang}
         theme={theme}
+        showInput={showInput}
         onToggleLang={() => setLang((prev) => (prev === 'id' ? 'en' : 'id'))}
         onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+        onToggleInput={() => setShowInput((prev) => !prev)}
       />
-      <main className="grid min-h-0 flex-1 gap-4 p-4 lg:grid-cols-2 lg:p-6">
-        <InputPanel
-          lang={lang}
-          value={raw}
-          onChange={setRaw}
-          onSample={() => setRaw(SAMPLE_LOG)}
-          onSampleDump={() => setRaw(SAMPLE_DUMP)}
-          onClear={() => setRaw('')}
-        />
+      <main
+        className={`grid min-h-0 flex-1 gap-4 p-4 lg:p-6 ${showInput ? 'lg:grid-cols-2' : 'lg:grid-cols-1'}`}
+      >
+        {showInput ? (
+          <InputPanel
+            lang={lang}
+            value={raw}
+            onChange={setRaw}
+            onSample={() => setRaw(SAMPLE_LOG)}
+            onSampleDump={() => setRaw(SAMPLE_DUMP)}
+            onClear={() => setRaw('')}
+          />
+        ) : null}
 
         <section className="flex min-h-0 flex-col rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center gap-1 border-b border-zinc-200 px-2 py-2 dark:border-zinc-800">
