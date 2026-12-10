@@ -49,7 +49,7 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
                       {t.timelineLines(item.fromNo, item.toNo)}
                     </span>
                   </div>
-                  <pre className="mt-1.5 overflow-auto rounded-md bg-zinc-50 p-2.5 font-mono text-xs leading-relaxed text-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
+                  <pre className="mt-1.5 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-zinc-50 p-2.5 font-mono text-xs leading-relaxed text-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
                     <code>{item.error ? `[${t.blockError}] ${item.error}` : JSON.stringify(item.json, null, 2)}</code>
                   </pre>
                 </div>
