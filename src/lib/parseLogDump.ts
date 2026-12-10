@@ -18,6 +18,7 @@ export interface TimelineBlock {
   fromNo: number
   toNo: number
   time: string | null
+  thread?: string
   json: unknown
   error?: string
 }
@@ -240,6 +241,7 @@ interface BlockDraft {
   to: number
   order: number
   time: string | null
+  thread?: string
   json: unknown
   error?: string
 }
@@ -263,8 +265,11 @@ export function parseLogDump(input: string): LogDumpResult {
 
   const blocks: BlockDraft[] = []
   let i = 0
+  let lastThread: string | undefined
   while (i < info.length) {
     if (!info[i].isJson) {
+      const spring = info[i].spring
+      if (spring) lastThread = spring[4]
       i++
       continue
     }
@@ -287,6 +292,7 @@ export function parseLogDump(input: string): LogDumpResult {
       to: info[j].raw.no,
       order: i,
       time: blockTime,
+      ...(lastThread ? { thread: lastThread } : {}),
       json: parsed.value,
       ...(parsed.error ? { error: parsed.error } : {}),
     })
@@ -304,6 +310,7 @@ export function parseLogDump(input: string): LogDumpResult {
         fromNo: block.from,
         toNo: block.to,
         time: block.time,
+        ...(block.thread ? { thread: block.thread } : {}),
         json: block.json,
         ...(block.error ? { error: block.error } : {}),
       },

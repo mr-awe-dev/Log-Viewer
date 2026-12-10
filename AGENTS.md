@@ -45,14 +45,17 @@ src/
   lib/
     parse.ts            # parseInput dispatcher + voucher parser (parseLog)
     parseLogDump.ts     # numbered log-dump parser (parseLogDump, isLogDump)
+    analyze.ts          # timeline analysis: filters data, grouping, summary, error stats
     types.ts            # shared Voucher type
     parse.test.ts
     parseLogDump.test.ts
+    analyze.test.ts
   components/
     Header.tsx          # title, theme toggle, language toggle
     InputPanel.tsx      # textarea, Sample, Sample dump, Clear
-    JsonView.tsx        # pretty JSON + copy
-    TimelineView.tsx    # ordered timeline for log dumps
+    JsonView.tsx        # pretty JSON + copy + wrap toggle
+    TimelineView.tsx    # timeline with search/level/thread/logger filters and grouping
+    SummaryPanel.tsx    # transaction summary table (request, msisdn, type, price, response, duration)
     VoucherTable.tsx    # voucher table
     States.tsx          # EmptyState, ErrorState
 docs/specs/
@@ -148,3 +151,13 @@ Log-dump rules:
   sorted by timestamp, vouchers extracted from `insertVoucherList`, Timeline tab added.
 - `SAMPLE_DUMP` added with "Contoh dump" button.
 - 14 tests pass (7 voucher + 7 dump); lint and build clean.
+
+### 2026-12-10 (analysis features)
+
+- Timeline now has search + level/thread/logger filters and optional grouping by
+  Request ID or MSISDN (`src/lib/analyze.ts`, `groupTimeline`).
+- Transaction summary panel (`buildSummary`): request ID, msisdn, voucher type,
+  price, response code/status (paired by msisdn, else by time span), duration.
+- WARN/ERROR banner with counts and "jump to first error" (`errorStats`).
+- Blocks now carry their thread, so thread filtering includes JSON blocks.
+- 26 tests pass; lint and build clean.
