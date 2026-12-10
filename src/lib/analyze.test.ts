@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_DUMP } from '../sample'
 import {
+  buildErrorGroups,
   buildHttpCalls,
   buildSummary,
   categoryOf,
@@ -10,6 +11,7 @@ import {
   extractRequestId,
   groupTimeline,
   isProblem,
+  slowItems,
 } from './analyze'
 import type { TimelineItem } from './parseLogDump'
 import { parseLogDump } from './parseLogDump'
@@ -152,5 +154,31 @@ describe('analyze', () => {
     expect(calls[0].durationMs).toBe(9)
     expect(calls[0].status).toBe('OK 00')
     expect(calls[0].isError).toBeUndefined()
+  })
+
+  it('keeps slow items with their predecessor', () => {
+    const items: TimelineItem[] = [
+      { kind: 'entry', no: 1, time: '2026-12-10T12:18:55.000+07:00', type: 'spring', message: 'a' },
+      { kind: 'entry', no: 2, time: '2026-12-10T12:18:55.100+07:00', type: 'spring', message: 'b' },
+      { kind: 'entry', no: 3, time: '2026-12-10T12:18:57.100+07:00', type: 'spring', message: 'c' },
+    ]
+    const deltas = deltaMap(items)
+    const slow = slowItems(items, deltas, 1000)
+    expect(slow.map((item) => (item.kind === 'entry' ? item.no : 0))).toEqual([2, 3])
+    expect(slowItems(items, deltas, 5000)).toEqual([])
+  })
+
+  it('groups error messages with counts', () => {
+    const items: TimelineItem[] = [
+      { kind: 'entry', no: 1, time: null, type: 'spring', level: 'ERROR', message: 'boom' },
+      { kind: 'entry', no: 2, time: null, type: 'spring', level: 'ERROR', message: 'boom' },
+      { kind: 'entry', no: 3, time: null, type: 'spring', level: 'WARN', message: 'careful' },
+      { kind: 'trace', fromNo: 4, toNo: 6, time: null, level: 'ERROR', title: 'boom', lines: [] },
+      { kind: 'entry', no: 7, time: null, type: 'spring', level: 'INFO', message: 'ok' },
+    ]
+    const groups = buildErrorGroups(items)
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toMatchObject({ message: 'boom', count: 3, firstNo: 1, firstId: 'timeline-item-1' })
+    expect(groups[1]).toMatchObject({ message: 'careful', count: 1, level: 'WARN' })
   })
 })

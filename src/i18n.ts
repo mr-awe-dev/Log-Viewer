@@ -64,6 +64,11 @@ export const strings = {
     colEndpoint: 'Endpoint',
     colStatus: 'Status',
     colTime: 'Waktu',
+    slow: 'Lambat',
+    slowOff: 'Mati',
+    errorGroups: 'Ringkasan error',
+    prevError: 'Masalah sebelumnya',
+    nextError: 'Masalah berikutnya',
   },
   en: {
     title: 'Voucher Log Viewer',
@@ -128,6 +133,11 @@ export const strings = {
     colEndpoint: 'Endpoint',
     colStatus: 'Status',
     colTime: 'Time',
+    slow: 'Slow',
+    slowOff: 'Off',
+    errorGroups: 'Error groups',
+    prevError: 'Previous problem',
+    nextError: 'Next problem',
   },
 } as const
 

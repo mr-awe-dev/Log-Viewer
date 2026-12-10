@@ -38,6 +38,14 @@ export interface ErrorStats {
   firstId?: string
 }
 
+export interface ErrorGroup {
+  message: string
+  level: string
+  count: number
+  firstNo: number
+  firstId: string
+}
+
 const REQUEST_ID_RE = /requestId["']?\s*[:=]\s*["']?([A-Za-z0-9\-_.]{6,})/
 const MSISDN_RE = /\b(628\d{8,12})\b/
 
@@ -73,6 +81,49 @@ export function deltaMap(items: TimelineItem[]): Map<TimelineItem, number> {
     previous = time
   }
   return map
+}
+
+export function slowItems(
+  items: TimelineItem[],
+  deltas: Map<TimelineItem, number>,
+  thresholdMs: number,
+): TimelineItem[] {
+  const keep = new Set<TimelineItem>()
+  items.forEach((item, index) => {
+    const delta = deltas.get(item)
+    if (delta === undefined || delta < thresholdMs) return
+    keep.add(item)
+    if (index > 0) keep.add(items[index - 1])
+  })
+  return items.filter((item) => keep.has(item))
+}
+
+export function buildErrorGroups(timeline: TimelineItem[]): ErrorGroup[] {
+  const map = new Map<string, ErrorGroup>()
+  for (const item of timeline) {
+    let message: string
+    let level: string
+    let no: number
+    let id: string
+    if (item.kind === 'entry') {
+      if (item.level !== 'ERROR' && item.level !== 'WARN') continue
+      message = item.message.split('\n')[0].trim() || '(empty)'
+      level = item.level
+      no = item.no
+      id = `timeline-item-${item.no}`
+    } else if (item.kind === 'trace') {
+      message = item.title || '(empty)'
+      level = item.level ?? 'ERROR'
+      no = item.fromNo
+      id = `timeline-item-${item.fromNo}`
+    } else {
+      continue
+    }
+    const existing = map.get(message)
+    if (existing) existing.count++
+    else map.set(message, { message, level, count: 1, firstNo: no, firstId: id })
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count)
 }
 
 function hasRequestResponse(payload: unknown): boolean {

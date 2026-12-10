@@ -184,6 +184,17 @@ Log-dump rules:
 - Raw input persisted to `localStorage['lastLog']` (local only, may contain MSISDN).
 - 33 tests pass; lint and build clean.
 
+### 2026-12-10 (error navigation)
+
+- Error navigation: prev/next problem buttons in the banner plus `n`/`p` keyboard
+  shortcuts (ignored while typing in inputs/selects).
+- Slow filter: `≥ 500 ms / 1 s / 5 s`; keeps each slow item and its predecessor
+  (`slowItems`). Delta chips use the unfiltered base deltas.
+- Error groups panel (`buildErrorGroups`, `ErrorGroupsPanel`): ERROR/WARN messages
+  and trace titles grouped with counts, sorted by frequency, click to scroll.
+- Logger filter removed from the UI.
+- 35 tests pass; lint and build clean.
+
 ## Dev server gotcha
 
 On this machine, the Vite dev server's in-memory transform cache has gone stale

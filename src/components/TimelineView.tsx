@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Lang } from '../i18n'
 import { strings } from '../i18n'
 import type { Category, GroupMode } from '../lib/analyze'
 import {
+  buildErrorGroups,
   buildHttpCalls,
   buildSummary,
   categoryOf,
@@ -11,8 +12,10 @@ import {
   groupTimeline,
   isProblem,
   itemText,
+  slowItems,
 } from '../lib/analyze'
 import type { TimelineItem } from '../lib/parseLogDump'
+import { ErrorGroupsPanel } from './ErrorGroupsPanel'
 import { HttpCallsPanel } from './HttpCallsPanel'
 import { SummaryPanel } from './SummaryPanel'
 
@@ -87,21 +90,16 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
   const [query, setQuery] = useState('')
   const [level, setLevel] = useState<LevelFilter>('ALL')
   const [thread, setThread] = useState('ALL')
-  const [logger, setLogger] = useState('ALL')
   const [category, setCategory] = useState<CategoryFilter>('ALL')
   const [groupMode, setGroupMode] = useState<GroupMode>('off')
   const [onlyProblems, setOnlyProblems] = useState(false)
   const [contextOn, setContextOn] = useState(false)
+  const [slowThreshold, setSlowThreshold] = useState(0)
+  const [errorCursor, setErrorCursor] = useState(0)
 
   const threads = useMemo(() => {
     const set = new Set<string>()
     for (const item of timeline) if (item.kind === 'entry' && item.thread) set.add(item.thread)
-    return [...set].sort()
-  }, [timeline])
-
-  const loggers = useMemo(() => {
-    const set = new Set<string>()
-    for (const item of timeline) if (item.kind === 'entry' && item.logger) set.add(item.logger)
     return [...set].sort()
   }, [timeline])
 
@@ -116,9 +114,10 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
 
   const summary = useMemo(() => buildSummary(timeline), [timeline])
   const httpCalls = useMemo(() => buildHttpCalls(timeline), [timeline])
+  const errorGroups = useMemo(() => buildErrorGroups(timeline), [timeline])
   const stats = useMemo(() => errorStats(timeline), [timeline])
 
-  const base = useMemo(() => {
+  const baseAll = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return timeline.filter((item) => {
       if (needle && !itemText(item).toLowerCase().includes(needle)) return false
@@ -126,14 +125,20 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
       if (item.kind === 'entry') {
         if (level !== 'ALL' && item.level !== level) return false
         if (thread !== 'ALL' && item.thread !== thread) return false
-        if (logger !== 'ALL' && item.logger !== logger) return false
         return true
       }
-      if (level !== 'ALL' || logger !== 'ALL') return false
+      if (level !== 'ALL') return false
       if (thread !== 'ALL' && item.thread !== thread) return false
       return true
     })
-  }, [timeline, query, level, thread, logger, category])
+  }, [timeline, query, level, thread, category])
+
+  const baseDeltas = useMemo(() => deltaMap(baseAll), [baseAll])
+
+  const base = useMemo(
+    () => (slowThreshold > 0 ? slowItems(baseAll, baseDeltas, slowThreshold) : baseAll),
+    [baseAll, baseDeltas, slowThreshold],
+  )
 
   const shown = useMemo(() => {
     const visible = onlyProblems ? base.filter(isProblem) : base
@@ -148,14 +153,58 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
     return base.filter((item) => keep.has(item))
   }, [base, onlyProblems, contextOn])
 
-  const deltas = useMemo(() => deltaMap(shown), [shown])
+  const deltas = baseDeltas
   const groups = useMemo(() => groupTimeline(shown, groupMode), [shown, groupMode])
+
+  const problemAnchors = useMemo(
+    () =>
+      shown
+        .filter(isProblem)
+        .map((item) =>
+          item.kind === 'block'
+            ? `timeline-block-${item.fromNo}`
+            : `timeline-item-${item.kind === 'entry' ? item.no : item.fromNo}`,
+        ),
+    [shown],
+  )
+
+  function scrollToAnchor(id: string) {
+    const element = document.getElementById(id)
+    if (element) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    jump(id)
+  }
+
+  function step(direction: 1 | -1) {
+    if (problemAnchors.length === 0) return
+    const next = (errorCursor + direction + problemAnchors.length) % problemAnchors.length
+    setErrorCursor(next)
+    scrollToAnchor(problemAnchors[next])
+  }
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
+      const direction = event.key === 'n' ? 1 : event.key === 'p' ? -1 : 0
+      if (direction === 0) return
+      event.preventDefault()
+      if (problemAnchors.length === 0) return
+      const next = (errorCursor + direction + problemAnchors.length) % problemAnchors.length
+      setErrorCursor(next)
+      document.getElementById(problemAnchors[next])?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [problemAnchors, errorCursor])
 
   function jump(id: string) {
     setQuery('')
     setLevel('ALL')
     setThread('ALL')
-    setLogger('ALL')
     setCategory('ALL')
     setOnlyProblems(false)
     window.setTimeout(() => {
@@ -168,7 +217,6 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
     setQuery(key)
     setLevel('ALL')
     setThread('ALL')
-    setLogger('ALL')
     setCategory('ALL')
     document.getElementById('timeline-scroll')?.scrollTo({ top: 0 })
   }
@@ -379,19 +427,6 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
           ))}
         </select>
         <select
-          value={logger}
-          onChange={(event) => setLogger(event.target.value)}
-          aria-label={t.filterLogger}
-          className={CONTROL}
-        >
-          <option value="ALL">{`${t.filterLogger}: ${t.all}`}</option>
-          {loggers.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <select
           value={groupMode}
           onChange={(event) => setGroupMode(event.target.value as GroupMode)}
           aria-label={t.groupBy}
@@ -400,6 +435,17 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
           <option value="off">{`${t.groupBy}: ${t.groupOff}`}</option>
           <option value="request">{`${t.groupBy}: ${t.groupRequest}`}</option>
           <option value="msisdn">{`${t.groupBy}: ${t.groupMsisdn}`}</option>
+        </select>
+        <select
+          value={slowThreshold}
+          onChange={(event) => setSlowThreshold(Number(event.target.value))}
+          aria-label={t.slow}
+          className={CONTROL}
+        >
+          <option value={0}>{`${t.slow}: ${t.slowOff}`}</option>
+          <option value={500}>{`${t.slow}: ≥ 500 ms`}</option>
+          <option value={1000}>{`${t.slow}: ≥ 1 s`}</option>
+          <option value={5000}>{`${t.slow}: ≥ 5 s`}</option>
         </select>
         <button
           type="button"
@@ -431,20 +477,39 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
       {issueCount > 0 ? (
         <div className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
           <span>{t.issues(stats.warn, stats.error, stats.failedBlocks)}</span>
-          {stats.firstId ? (
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => jump(stats.firstId!)}
-              className="rounded px-1.5 py-0.5 font-medium underline-offset-2 hover:underline"
+              onClick={() => step(-1)}
+              aria-label={t.prevError}
+              className="rounded px-1.5 py-0.5 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40"
             >
-              {t.jumpToError}
+              ‹
             </button>
-          ) : null}
+            <button
+              type="button"
+              onClick={() => step(1)}
+              aria-label={t.nextError}
+              className="rounded px-1.5 py-0.5 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40"
+            >
+              ›
+            </button>
+            {stats.firstId ? (
+              <button
+                type="button"
+                onClick={() => jump(stats.firstId!)}
+                className="rounded px-1.5 py-0.5 font-medium underline-offset-2 hover:underline"
+              >
+                {t.jumpToError}
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
       <SummaryPanel lang={lang} rows={summary} onFocus={focus} />
       <HttpCallsPanel lang={lang} calls={httpCalls} />
+      <ErrorGroupsPanel lang={lang} groups={errorGroups} onSelect={scrollToAnchor} />
 
       <div id="timeline-scroll" className="min-h-0 flex-1 overflow-auto">
         {shown.length === 0 ? (
