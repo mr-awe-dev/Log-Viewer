@@ -43,12 +43,16 @@ src/
   sample.ts             # sample raw log
   index.css             # Tailwind import, @theme fonts, dark variant
   lib/
-    parse.ts            # pure parser: parseLog(input) -> { json, vouchers, error }
-    parse.test.ts       # unit tests for the parser
+    parse.ts            # parseInput dispatcher + voucher parser (parseLog)
+    parseLogDump.ts     # numbered log-dump parser (parseLogDump, isLogDump)
+    types.ts            # shared Voucher type
+    parse.test.ts
+    parseLogDump.test.ts
   components/
     Header.tsx          # title, theme toggle, language toggle
-    InputPanel.tsx      # textarea, Sample, Clear
+    InputPanel.tsx      # textarea, Sample, Sample dump, Clear
     JsonView.tsx        # pretty JSON + copy
+    TimelineView.tsx    # ordered timeline for log dumps
     VoucherTable.tsx    # voucher table
     States.tsx          # EmptyState, ErrorState
 docs/specs/
@@ -81,6 +85,32 @@ wrap `{ ... }` if not starting with `{` -> `JSON.parse` -> on failure unescape
 
 Keep the parser pure and unit-tested. Add a test for every behavior change.
 
+## Two input formats
+
+`parseInput(input)` in `src/lib/parse.ts` dispatches:
+
+1. **Voucher log** (single wrapped JSON): `__CONTENT__: "checkVoucherRs": {...} Hide`.
+   Parsed by `parseLog`. Output has `json` and `vouchers`.
+2. **Numbered log dump** (`isLogDump` true, two or more entries):
+   ```
+   <no>
+   DD-MM HH:MM:SS.mmm
+   __CONTENT__:<line>
+   ```
+   Parsed by `parseLogDump` (`src/lib/parseLogDump.ts`).
+
+Log-dump rules:
+
+- Each entry becomes a timeline item. Spring Boot lines (`TS LEVEL pid --- [app] [thread] logger : message`)
+  become entries with `level`, `thread`, `logger`, `message`.
+- Consecutive JSON fragment lines are merged into one block. A preceding Spring line
+  ending in `{` (e.g. `SOA-REQ::[msisdn]:{`) contributes the opening brace to the block.
+- The timeline is sorted by timestamp (chronological across interleaved threads),
+  with original order as tie-breaker.
+- `insertVoucherList` objects are collected as vouchers (deduped, `msisdn` falls back to `roMsisdn`).
+- Unparsable blocks are kept with an `error` field, never dropped.
+- UI shows a `Timeline` tab in addition to `JSON` and `Voucher` for dumps.
+
 ## Conventions
 
 - TypeScript strict. No `any` unless unavoidable.
@@ -110,3 +140,11 @@ Keep the parser pure and unit-tested. Add a test for every behavior change.
 - Implemented parser, UI components, i18n, theme toggle, sample log.
 - 7 parser tests pass; lint and build clean.
 - Initial commit on `master`.
+
+### 2026-12-10 (later)
+
+- Added numbered log-dump support: `parseLogDump`, `isLogDump`, `parseInput` dispatcher.
+- JSON blocks merged (including opening brace on a preceding Spring line), timeline
+  sorted by timestamp, vouchers extracted from `insertVoucherList`, Timeline tab added.
+- `SAMPLE_DUMP` added with "Contoh dump" button.
+- 14 tests pass (7 voucher + 7 dump); lint and build clean.

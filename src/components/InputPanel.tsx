@@ -6,10 +6,11 @@ interface InputPanelProps {
   value: string
   onChange: (value: string) => void
   onSample: () => void
+  onSampleDump: () => void
   onClear: () => void
 }
 
-export function InputPanel({ lang, value, onChange, onSample, onClear }: InputPanelProps) {
+export function InputPanel({ lang, value, onChange, onSample, onSampleDump, onClear }: InputPanelProps) {
   const t = strings[lang]
   return (
     <section className="flex min-h-0 flex-col rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
@@ -22,6 +23,13 @@ export function InputPanel({ lang, value, onChange, onSample, onClear }: InputPa
             className="rounded-md px-2 py-1 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
           >
             {t.sample}
+          </button>
+          <button
+            type="button"
+            onClick={onSampleDump}
+            className="rounded-md px-2 py-1 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+          >
+            {t.sampleDump}
           </button>
           <button
             type="button"

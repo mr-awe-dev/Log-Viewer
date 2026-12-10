@@ -3,14 +3,15 @@ import { Header } from './components/Header'
 import { InputPanel } from './components/InputPanel'
 import { JsonView } from './components/JsonView'
 import { EmptyState, ErrorState } from './components/States'
+import { TimelineView } from './components/TimelineView'
 import { VoucherTable } from './components/VoucherTable'
 import type { Lang } from './i18n'
 import { strings } from './i18n'
-import { parseLog } from './lib/parse'
-import { SAMPLE_LOG } from './sample'
+import { parseInput } from './lib/parse'
+import { SAMPLE_DUMP, SAMPLE_LOG } from './sample'
 
 type Theme = 'light' | 'dark'
-type Tab = 'json' | 'voucher'
+type Tab = 'json' | 'voucher' | 'timeline'
 
 function useDebouncedValue<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value)
@@ -34,7 +35,7 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(readTheme)
 
   const debounced = useDebouncedValue(raw, 300)
-  const result = useMemo(() => parseLog(debounced), [debounced])
+  const parsed = useMemo(() => parseInput(debounced), [debounced])
   const t = strings[lang]
 
   useEffect(() => {
@@ -46,7 +47,13 @@ export default function App() {
     document.documentElement.lang = lang
   }, [lang])
 
-  const hasInput = debounced.trim().length > 0
+  const tabs: Tab[] =
+    parsed.format === 'log-dump' ? ['json', 'timeline', 'voucher'] : ['json', 'voucher']
+  const activeTab: Tab = tabs.includes(tab) ? tab : 'json'
+
+  const json = parsed.format === 'log-dump' ? parsed.json : parsed.format === 'voucher' ? parsed.result.json : null
+  const vouchers = parsed.format === 'log-dump' ? parsed.vouchers : parsed.format === 'voucher' ? parsed.result.vouchers : []
+  const error = parsed.format === 'voucher' ? parsed.result.error : null
 
   return (
     <div className="flex h-dvh flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
@@ -62,38 +69,41 @@ export default function App() {
           value={raw}
           onChange={setRaw}
           onSample={() => setRaw(SAMPLE_LOG)}
+          onSampleDump={() => setRaw(SAMPLE_DUMP)}
           onClear={() => setRaw('')}
         />
 
         <section className="flex min-h-0 flex-col rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center gap-1 border-b border-zinc-200 px-2 py-2 dark:border-zinc-800">
-            {(['json', 'voucher'] as const).map((key) => (
+            {tabs.map((key) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => setTab(key)}
-                aria-pressed={tab === key}
+                aria-pressed={activeTab === key}
                 className={
-                  tab === key
+                  activeTab === key
                     ? 'rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-zinc-100 dark:text-zinc-900'
                     : 'rounded-md px-3 py-1.5 text-xs font-medium text-zinc-500 transition hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
                 }
               >
-                {key === 'json' ? t.tabJson : t.tabVoucher}
+                {key === 'json' ? t.tabJson : key === 'voucher' ? t.tabVoucher : t.tabTimeline}
               </button>
             ))}
           </div>
 
-          {!hasInput ? (
+          {parsed.format === 'empty' ? (
             <EmptyState title={t.emptyTitle} hint={t.emptyHint} />
-          ) : result.error ? (
-            <ErrorState title={t.errorTitle} message={result.error} />
-          ) : tab === 'json' ? (
-            <JsonView lang={lang} json={result.json} />
-          ) : result.vouchers.length === 0 ? (
+          ) : error ? (
+            <ErrorState title={t.errorTitle} message={error} />
+          ) : activeTab === 'json' ? (
+            <JsonView lang={lang} json={json} />
+          ) : activeTab === 'timeline' && parsed.format === 'log-dump' ? (
+            <TimelineView lang={lang} timeline={parsed.timeline} />
+          ) : vouchers.length === 0 ? (
             <EmptyState title={t.emptyTitle} hint={t.noVouchers} />
           ) : (
-            <VoucherTable lang={lang} vouchers={result.vouchers} />
+            <VoucherTable lang={lang} vouchers={vouchers} />
           )}
         </section>
       </main>

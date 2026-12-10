@@ -13,6 +13,10 @@ function text(value: unknown): string {
   return value === undefined || value === null || value === '' ? '-' : String(value)
 }
 
+function msisdnOf(voucher: Voucher): unknown {
+  return voucher.msisdn ?? voucher.roMsisdn
+}
+
 export function VoucherTable({ lang, vouchers }: VoucherTableProps) {
   const t = strings[lang]
   return (
@@ -35,7 +39,7 @@ export function VoucherTable({ lang, vouchers }: VoucherTableProps) {
               key={index}
               className="border-t border-zinc-100 text-zinc-800 odd:bg-zinc-50/60 dark:border-zinc-800 dark:text-zinc-100 dark:odd:bg-zinc-800/30"
             >
-              <td className={CELL}>{text(voucher.msisdn)}</td>
+              <td className={CELL}>{text(msisdnOf(voucher))}</td>
               <td className={CELL}>{text(voucher.voucherTypeCode)}</td>
               <td className={CELL}>{text(voucher.voucherPrice)}</td>
               <td className={CELL}>{text(voucher.effectiveDate)}</td>
