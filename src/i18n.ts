@@ -2,7 +2,7 @@ export type Lang = 'id' | 'en'
 
 export const strings = {
   id: {
-    title: 'Voucher Log Viewer',
+    title: 'Log Viewer',
     subtitle: 'Tempel log voucher mentah, dapatkan JSON rapi dan tabel.',
     input: 'Log mentah',
     placeholder: 'Tempel log voucher atau dump log di sini...',
@@ -71,7 +71,7 @@ export const strings = {
     nextError: 'Masalah berikutnya',
   },
   en: {
-    title: 'Voucher Log Viewer',
+    title: 'Log Viewer',
     subtitle: 'Paste a raw voucher log, get clean JSON and a table.',
     input: 'Raw log',
     placeholder: 'Paste a voucher log or log dump here...',

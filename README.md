@@ -1,4 +1,4 @@
-# Voucher Log Viewer
+# Log Viewer
 
 Web tool to turn raw voucher logs into readable JSON and a voucher table.
 

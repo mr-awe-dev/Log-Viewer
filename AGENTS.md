@@ -4,7 +4,7 @@ Project memory for agents working in this repo.
 
 ## What this project is
 
-Voucher Log Viewer: a static web tool that turns raw voucher logs into
+Log Viewer: a static web tool that turns raw voucher logs into
 readable, pretty-printed JSON and a voucher table.
 
 - Location: `C:\Users\Asani\Downloads\LG Sinarmas\tools`
