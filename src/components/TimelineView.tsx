@@ -81,7 +81,7 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
                   ) : null}
                 </div>
                 <p className="mt-0.5 break-words font-mono text-xs text-zinc-800 dark:text-zinc-100">
-                  {item.payload !== undefined ? item.message.slice(0, item.message.indexOf('[{')).trimEnd() : item.message}
+                  {item.payload !== undefined ? item.message.slice(0, item.payloadStart).trimEnd() : item.message}
                 </p>
                 {item.payload !== undefined ? (
                   <pre className="mt-1.5 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-zinc-50 p-2.5 font-mono text-xs leading-relaxed text-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">

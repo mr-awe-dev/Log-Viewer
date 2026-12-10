@@ -10,6 +10,7 @@ export interface TimelineEntry {
   thread?: string
   message: string
   payload?: unknown
+  payloadStart?: number
 }
 
 export interface TimelineBlock {
@@ -125,14 +126,39 @@ function tryParse(text: string): { value: unknown; error?: string } {
   return { value: null, error }
 }
 
-function extractPayload(message: string): unknown | undefined {
-  const start = message.indexOf('[{')
-  if (start === -1) return undefined
+interface Variant {
+  text: string
+  map: number[]
+}
+
+function variants(message: string): Variant[] {
+  const raw: Variant = { text: message, map: message.split('').map((_, index) => index) }
+  const chars: string[] = []
+  const map: number[] = []
+  for (let i = 0; i < message.length; i++) {
+    if (message[i] === '\\' && message[i + 1] === '"') {
+      chars.push('"')
+      map.push(i)
+      i++
+    } else if (message[i] === '\\' && message[i + 1] === '\\') {
+      chars.push('\\')
+      map.push(i)
+      i++
+    } else {
+      chars.push(message[i])
+      map.push(i)
+    }
+  }
+  const unescaped: Variant = { text: chars.join(''), map }
+  return unescaped.text === message ? [raw] : [raw, unescaped]
+}
+
+function scanBalanced(text: string, start: number): string | null {
   let depth = 0
   let inString = false
   let escaped = false
-  for (let i = start; i < message.length; i++) {
-    const ch = message[i]
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i]
     if (inString) {
       if (escaped) escaped = false
       else if (ch === '\\') escaped = true
@@ -143,12 +169,32 @@ function extractPayload(message: string): unknown | undefined {
     else if (ch === '[' || ch === '{') depth++
     else if (ch === ']' || ch === '}') {
       depth--
-      if (depth === 0) {
-        try {
-          return JSON.parse(message.slice(start, i + 1))
-        } catch {
-          return undefined
-        }
+      if (depth === 0) return text.slice(start, i + 1)
+    }
+  }
+  return null
+}
+
+function isPayload(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.length > 0 && value.every((item) => item !== null && typeof item === 'object')
+  }
+  return value !== null && typeof value === 'object' && Object.keys(value).length > 0
+}
+
+function extractPayload(message: string): { value: unknown; start: number } | undefined {
+  for (const variant of variants(message)) {
+    const text = variant.text
+    for (let start = 0; start < text.length; start++) {
+      const ch = text[start]
+      if (ch !== '[' && ch !== '{') continue
+      const slice = scanBalanced(text, start)
+      if (!slice) continue
+      try {
+        const value: unknown = JSON.parse(slice)
+        if (isPayload(value)) return { value, start: variant.map[start] }
+      } catch {
+        // not JSON at this position, keep scanning
       }
     }
   }
@@ -276,7 +322,7 @@ export function parseLogDump(input: string): LogDumpResult {
       time: entry.time,
       type: spring ? 'spring' : /^https?:\/\//.test(content) ? 'url' : 'plain',
       message,
-      ...(payload !== undefined ? { payload } : {}),
+      ...(payload ? { payload: payload.value, payloadStart: payload.start } : {}),
       ...(spring ? { level: spring[2], thread: spring[4], logger: spring[5] } : {}),
     }
     units.push({ key: sortKey(entry.time), order: index, item })
