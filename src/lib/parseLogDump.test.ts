@@ -93,4 +93,31 @@ describe('parseLogDump', () => {
     expect(entry.logger).toBe('id.co.xl.sellvoucher.utils.CommonUtils')
     expect(entry.message).toContain('failed parse')
   })
+
+  it('extracts an embedded JSON payload from the message', () => {
+    const input = [
+      '1',
+      '12-09 18:46:11.012',
+      '__CONTENT__:2026-12-09T18:46:10.642+07:00  INFO 1 --- [sell-voucher] [nio-8080-exec-6] i.c.x.s.delivery.CallbackController     :  ====== RECEIVED START ====== [cf64803b-f08e-4dd1-be27-64fd27b5d0b9] [{"action":"GENERICFULFILLMENT","param":[{"paramname":"Request.MSISDN","paramvalue":"6283843449368"}]}]',
+    ].join('\n')
+    const result = parseLogDump(input)
+    const entry = result.timeline[0]
+    if (entry.kind !== 'entry') throw new Error('expected entry')
+    expect(entry.payload).toEqual([
+      { action: 'GENERICFULFILLMENT', param: [{ paramname: 'Request.MSISDN', paramvalue: '6283843449368' }] },
+    ])
+    expect(entry.message).toContain('RECEIVED START')
+  })
+
+  it('does not treat bracket text without JSON as a payload', () => {
+    const input = [
+      '1',
+      '12-09 18:46:11.012',
+      '__CONTENT__:2026-12-09T18:46:10.504+07:00  INFO 1 --- [sell-voucher] [ Thread-1138725] i.co.xl.sellvoucher.usecase.BaseUsecase : Check Have Offer \'US\' : True; [Total Offer 0]',
+    ].join('\n')
+    const result = parseLogDump(input)
+    const entry = result.timeline[0]
+    if (entry.kind !== 'entry') throw new Error('expected entry')
+    expect(entry.payload).toBeUndefined()
+  })
 })

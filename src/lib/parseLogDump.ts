@@ -9,6 +9,7 @@ export interface TimelineEntry {
   logger?: string
   thread?: string
   message: string
+  payload?: unknown
 }
 
 export interface TimelineBlock {
@@ -124,8 +125,37 @@ function tryParse(text: string): { value: unknown; error?: string } {
   return { value: null, error }
 }
 
-function toVoucher(record: Record<string, unknown>): Voucher {
-  const msisdn = record.msisdn ?? record.roMsisdn
+function extractPayload(message: string): unknown | undefined {
+  const start = message.indexOf('[{')
+  if (start === -1) return undefined
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = start; i < message.length; i++) {
+    const ch = message[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === '[' || ch === '{') depth++
+    else if (ch === ']' || ch === '}') {
+      depth--
+      if (depth === 0) {
+        try {
+          return JSON.parse(message.slice(start, i + 1))
+        } catch {
+          return undefined
+        }
+      }
+    }
+  }
+  return undefined
+}
+
+function toVoucher(record: Record<string, unknown>): Voucher {  const msisdn = record.msisdn ?? record.roMsisdn
   return { ...record, msisdn: msisdn === undefined || msisdn === null ? undefined : String(msisdn) }
 }
 
@@ -238,12 +268,15 @@ export function parseLogDump(input: string): LogDumpResult {
     if (entry.isJson) return
     const content = entry.raw.content.trim()
     const spring = entry.spring
+    const message = spring ? spring[6] : content
+    const payload = extractPayload(message)
     const item: TimelineEntry = {
       kind: 'entry',
       no: entry.raw.no,
       time: entry.time,
       type: spring ? 'spring' : /^https?:\/\//.test(content) ? 'url' : 'plain',
-      message: spring ? spring[6] : content,
+      message,
+      ...(payload !== undefined ? { payload } : {}),
       ...(spring ? { level: spring[2], thread: spring[4], logger: spring[5] } : {}),
     }
     units.push({ key: sortKey(entry.time), order: index, item })
