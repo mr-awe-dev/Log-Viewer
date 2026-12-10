@@ -21,6 +21,7 @@ export interface TimelineBlock {
   thread?: string
   json: unknown
   error?: string
+  duplicateOf?: number
 }
 
 export interface TimelineTrace {
@@ -290,6 +291,20 @@ function foldStackTraces(timeline: TimelineItem[]): TimelineItem[] {
   return out
 }
 
+function markDuplicates(timeline: TimelineItem[]): TimelineItem[] {
+  const seen = new Map<string, number>()
+  return timeline.map((item) => {
+    if (item.kind !== 'block' || item.error || item.json == null) return item
+    const key = JSON.stringify(item.json)
+    const first = seen.get(key)
+    if (first === undefined) {
+      seen.set(key, item.fromNo)
+      return item
+    }
+    return { ...item, duplicateOf: first }
+  })
+}
+
 interface BlockDraft {
   from: number
   to: number
@@ -390,7 +405,7 @@ export function parseLogDump(input: string): LogDumpResult {
   })
 
   units.sort((a, b) => a.key - b.key || a.order - b.order)
-  const timeline = foldStackTraces(units.map((unit) => unit.item))
+  const timeline = markDuplicates(foldStackTraces(units.map((unit) => unit.item)))
 
   return {
     format: 'log-dump',

@@ -171,3 +171,23 @@ Log-dump rules:
 - Click-to-focus: group headers and summary Request ID/MSISDN cells fill the search box.
 - Raw log panel can be hidden/shown from the header; output panel expands to full width.
 - 29 tests pass; lint and build clean.
+
+### 2026-12-10 (analysis depth)
+
+- Time deltas between consecutive timeline items (`deltaMap`, amber from 500 ms).
+- Entry categories (`categoryOf`): SOA, HTTP, SQL, KPI, Callback, Publish - badge plus
+  a Category filter.
+- HTTP calls panel (`buildHttpCalls`, `HttpCallsPanel`): endpoint, status, duration,
+  error colour from `http-client-log` payloads.
+- Error context toggle: around each problem item, 8 preceding items shown dimmed.
+- Duplicate JSON blocks marked (`duplicateOf`) and collapsed by default.
+- Raw input persisted to `localStorage['lastLog']` (local only, may contain MSISDN).
+- 33 tests pass; lint and build clean.
+
+## Dev server gotcha
+
+On this machine, the Vite dev server's in-memory transform cache has gone stale
+more than once: the browser keeps rendering old components even though files on
+disk changed and HMR logged updates. Restarting the dev server (kill the vite
+process, `npm run dev` again) fixes it. Do that before debugging "my change is
+not showing" as an app bug.

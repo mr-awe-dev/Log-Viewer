@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_DUMP } from '../sample'
-import { buildSummary, errorStats, extractMsisdn, extractRequestId, groupTimeline, isProblem } from './analyze'
+import {
+  buildHttpCalls,
+  buildSummary,
+  categoryOf,
+  deltaMap,
+  errorStats,
+  extractMsisdn,
+  extractRequestId,
+  groupTimeline,
+  isProblem,
+} from './analyze'
 import type { TimelineItem } from './parseLogDump'
 import { parseLogDump } from './parseLogDump'
 
@@ -77,5 +87,70 @@ describe('analyze', () => {
     expect(isProblem({ kind: 'block', fromNo: 1, toNo: 2, time: null, json: {}, error: 'bad' })).toBe(true)
     expect(isProblem({ kind: 'block', fromNo: 1, toNo: 2, time: null, json: {} })).toBe(false)
     expect(isProblem({ kind: 'trace', fromNo: 1, toNo: 2, time: null, title: 'boom', lines: [] })).toBe(true)
+  })
+
+  it('computes deltas between consecutive timestamps', () => {
+    const items: TimelineItem[] = [
+      { kind: 'entry', no: 1, time: '2026-12-10T12:18:55.700+07:00', type: 'spring', message: 'a' },
+      { kind: 'entry', no: 2, time: '2026-12-10T12:18:55.750+07:00', type: 'spring', message: 'b' },
+      { kind: 'entry', no: 3, time: null, type: 'plain', message: 'c' },
+      { kind: 'entry', no: 4, time: '2026-12-10T12:18:56.050+07:00', type: 'spring', message: 'd' },
+    ]
+    const map = deltaMap(items)
+    expect(map.get(items[1])).toBe(50)
+    expect(map.get(items[2])).toBeUndefined()
+    expect(map.get(items[3])).toBe(300)
+  })
+
+  it('classifies entries by category', () => {
+    const make = (message: string, logger?: string): TimelineItem => ({
+      kind: 'entry',
+      no: 1,
+      time: null,
+      type: 'spring',
+      message,
+      ...(logger ? { logger } : {}),
+    })
+    expect(categoryOf(make('SQL savePhysicalVoucherDetail::INSERT INTO ...'))).toBe('sql')
+    expect(categoryOf(make('SOA-REQ::[628]:{'))).toBe('soa')
+    expect(categoryOf(make('payloadResponse:'))).toBe('soa')
+    expect(categoryOf(make('x', 'i.c.x.s.delivery.CallbackController'))).toBe('callback')
+    expect(categoryOf(make('PUBLISH SOLACE TOPIC soa_web_grosir_v2'))).toBe('publish')
+    expect(categoryOf(make('REQ KPI DYNAMIC'))).toBe('kpi')
+    expect(categoryOf(make('hello world'))).toBeUndefined()
+    expect(
+      categoryOf({
+        kind: 'block',
+        fromNo: 1,
+        toNo: 2,
+        time: null,
+        json: { headerRq: { requestId: 'x' } },
+      }),
+    ).toBe('soa')
+  })
+
+  it('extracts HTTP calls from http-client-log payloads', () => {
+    const item: TimelineItem = {
+      kind: 'entry',
+      no: 7,
+      time: '2026-12-10T12:18:55.700+07:00',
+      type: 'spring',
+      logger: 'i.c.x.l.r.config.GenericRestClient',
+      message: '[trx-std-outlog][http-client-log][...]',
+      payload: [
+        {
+          request: JSON.stringify({ endpoint: 'http://x/api', httpMethod: {} }),
+          response: JSON.stringify({ status: 'OK', headers: {}, body: { code: '00' } }),
+          durationMillis: 9,
+          isError: false,
+        },
+      ],
+    }
+    const calls = buildHttpCalls([item])
+    expect(calls).toHaveLength(1)
+    expect(calls[0].endpoint).toBe('http://x/api')
+    expect(calls[0].durationMs).toBe(9)
+    expect(calls[0].status).toBe('OK 00')
+    expect(calls[0].isError).toBeUndefined()
   })
 })

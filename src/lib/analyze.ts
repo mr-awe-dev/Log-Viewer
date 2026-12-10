@@ -2,6 +2,18 @@ import type { TimelineItem } from './parseLogDump'
 
 export type GroupMode = 'off' | 'request' | 'msisdn'
 
+export type Category = 'soa' | 'http' | 'sql' | 'kpi' | 'callback' | 'publish'
+
+export interface HttpCall {
+  no: number
+  time: string | null
+  method?: string
+  endpoint?: string
+  status?: string
+  durationMs?: number
+  isError?: boolean
+}
+
 export interface TimelineGroup {
   key: string
   items: TimelineItem[]
@@ -49,6 +61,99 @@ export function isProblem(item: TimelineItem): boolean {
   if (item.kind === 'trace') return true
   if (item.kind === 'entry') return item.level === 'ERROR' || item.level === 'WARN'
   return Boolean(item.error)
+}
+
+export function deltaMap(items: TimelineItem[]): Map<TimelineItem, number> {
+  const map = new Map<TimelineItem, number>()
+  let previous: number | undefined
+  for (const item of items) {
+    const time = itemTime(item)
+    if (time === undefined) continue
+    if (previous !== undefined) map.set(item, time - previous)
+    previous = time
+  }
+  return map
+}
+
+function hasRequestResponse(payload: unknown): boolean {
+  if (!payload || typeof payload !== 'object') return false
+  const candidates = Array.isArray(payload) ? payload : [payload]
+  return candidates.some(
+    (item) => item !== null && typeof item === 'object' && 'request' in item && 'response' in item,
+  )
+}
+
+export function categoryOf(item: TimelineItem): Category | undefined {
+  if (item.kind === 'block') {
+    return /"headerR[qs]"/.test(itemText(item)) ? 'soa' : undefined
+  }
+  if (item.kind === 'trace') return undefined
+  const message = item.message
+  const logger = item.logger ?? ''
+  if (message.includes('http-client-log') || logger.includes('GenericRestClient') || hasRequestResponse(item.payload)) {
+    return 'http'
+  }
+  if (
+    /^SOA-RE[QS]/.test(message) ||
+    message.includes('payloadRequest:') ||
+    message.includes('payloadResponse:') ||
+    logger.includes('CommonSoaRestServiceImpl')
+  ) {
+    return 'soa'
+  }
+  if (/^SQL\b/.test(message) || /\b(INSERT INTO|UPDATE\s+TBL_|SELECT\s)/.test(message)) return 'sql'
+  if (logger.includes('Callback') || /[Cc]allback/.test(message)) return 'callback'
+  if (logger.includes('TopicPublisher') || logger.includes('SolacePublisher') || /PUBLISH|topic-publisher/.test(message)) {
+    return 'publish'
+  }
+  if (logger.includes('KPI') || /KPI/.test(message)) return 'kpi'
+  return undefined
+}
+
+function parseMaybeJson(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  try {
+    return JSON.parse(value)
+  } catch {
+    return undefined
+  }
+}
+
+export function buildHttpCalls(timeline: TimelineItem[]): HttpCall[] {
+  const calls: HttpCall[] = []
+  for (const item of timeline) {
+    if (item.kind !== 'entry' || item.payload === undefined) continue
+    const candidates = Array.isArray(item.payload) ? item.payload : [item.payload]
+    for (const candidate of candidates) {
+      if (!candidate || typeof candidate !== 'object') continue
+      const record = candidate as Record<string, unknown>
+      if (!('request' in record) || (!('response' in record) && !('durationMillis' in record))) continue
+      const call: HttpCall = { no: item.no, time: item.time }
+      if (typeof record.durationMillis === 'number') call.durationMs = record.durationMillis
+      if (record.isError === true) call.isError = true
+
+      const request = parseMaybeJson(record.request)
+      if (request && typeof request === 'object') {
+        const rq = request as Record<string, unknown>
+        if (typeof rq.endpoint === 'string') call.endpoint = rq.endpoint
+        if (typeof rq.httpMethod === 'string') call.method = rq.httpMethod
+      }
+
+      const response = parseMaybeJson(record.response)
+      if (response && typeof response === 'object') {
+        const rs = response as Record<string, unknown>
+        const body = rs.body
+        const code =
+          body && typeof body === 'object' ? (body as Record<string, unknown>).code : undefined
+        const parts = [typeof rs.status === 'string' ? rs.status : undefined, code != null ? String(code) : undefined]
+        const status = parts.filter(Boolean).join(' ')
+        if (status) call.status = status
+      }
+
+      calls.push(call)
+    }
+  }
+  return calls
 }
 
 function walkJson(node: unknown, visit: (record: Record<string, unknown>) => void): void {

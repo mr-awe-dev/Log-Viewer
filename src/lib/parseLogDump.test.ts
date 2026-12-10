@@ -171,4 +171,23 @@ describe('parseLogDump', () => {
     expect(result.timeline.filter((item) => item.kind === 'trace')).toHaveLength(0)
     expect(result.timeline).toHaveLength(2)
   })
+
+  it('marks duplicate JSON blocks', () => {
+    const input = entries([
+      [1, '{'],
+      [2, '  "a" : 1'],
+      [3, '}'],
+      [4, 'separator'],
+      [5, '{'],
+      [6, '  "a" : 1'],
+      [7, '}'],
+    ])
+    const result = parseLogDump(input)
+    const blocks = result.timeline.filter((item) => item.kind === 'block')
+    expect(blocks).toHaveLength(2)
+    const [first, second] = blocks
+    if (first.kind !== 'block' || second.kind !== 'block') throw new Error('expected blocks')
+    expect(first.duplicateOf).toBeUndefined()
+    expect(second.duplicateOf).toBe(first.fromNo)
+  })
 })

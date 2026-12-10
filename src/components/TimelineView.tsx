@@ -1,9 +1,19 @@
 import { useMemo, useState } from 'react'
 import type { Lang } from '../i18n'
 import { strings } from '../i18n'
-import type { GroupMode } from '../lib/analyze'
-import { buildSummary, errorStats, groupTimeline, isProblem, itemText } from '../lib/analyze'
+import type { Category, GroupMode } from '../lib/analyze'
+import {
+  buildHttpCalls,
+  buildSummary,
+  categoryOf,
+  deltaMap,
+  errorStats,
+  groupTimeline,
+  isProblem,
+  itemText,
+} from '../lib/analyze'
 import type { TimelineItem } from '../lib/parseLogDump'
+import { HttpCallsPanel } from './HttpCallsPanel'
 import { SummaryPanel } from './SummaryPanel'
 
 interface TimelineViewProps {
@@ -12,9 +22,29 @@ interface TimelineViewProps {
 }
 
 type LevelFilter = 'ALL' | 'INFO' | 'WARN' | 'ERROR' | 'DEBUG'
+type CategoryFilter = 'ALL' | Category
 
 const TIME_RE = /T(\d{2}:\d{2}:\d{2}\.\d{3})/
 const LEVELS: LevelFilter[] = ['ALL', 'INFO', 'WARN', 'ERROR', 'DEBUG']
+const CONTEXT_LINES = 8
+
+const CATEGORY_LABEL: Record<Category, string> = {
+  soa: 'SOA',
+  http: 'HTTP',
+  sql: 'SQL',
+  kpi: 'KPI',
+  callback: 'Callback',
+  publish: 'Publish',
+}
+
+const CATEGORY_CLASS: Record<Category, string> = {
+  soa: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400',
+  http: 'bg-cyan-50 text-cyan-600 dark:bg-cyan-950/50 dark:text-cyan-400',
+  sql: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400',
+  kpi: 'bg-teal-50 text-teal-600 dark:bg-teal-950/50 dark:text-teal-400',
+  callback: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400',
+  publish: 'bg-pink-50 text-pink-600 dark:bg-pink-950/50 dark:text-pink-400',
+}
 
 const CONTROL =
   'rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-xs text-zinc-700 outline-none transition focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:focus:border-indigo-500'
@@ -22,6 +52,10 @@ const CONTROL =
 function shortTime(time: string | null): string {
   if (!time) return '--:--:--.---'
   return TIME_RE.exec(time)?.[1] ?? time
+}
+
+function formatDelta(ms: number, deltaMs: (n: number) => string, deltaSec: (n: number) => string): string {
+  return ms >= 1000 ? deltaSec(Math.round(ms / 100) / 10) : deltaMs(ms)
 }
 
 function levelClass(level?: string): string {
@@ -54,8 +88,10 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
   const [level, setLevel] = useState<LevelFilter>('ALL')
   const [thread, setThread] = useState('ALL')
   const [logger, setLogger] = useState('ALL')
+  const [category, setCategory] = useState<CategoryFilter>('ALL')
   const [groupMode, setGroupMode] = useState<GroupMode>('off')
   const [onlyProblems, setOnlyProblems] = useState(false)
+  const [contextOn, setContextOn] = useState(false)
 
   const threads = useMemo(() => {
     const set = new Set<string>()
@@ -69,14 +105,24 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
     return [...set].sort()
   }, [timeline])
 
+  const categories = useMemo(() => {
+    const set = new Set<Category>()
+    for (const item of timeline) {
+      const value = categoryOf(item)
+      if (value) set.add(value)
+    }
+    return [...set].sort()
+  }, [timeline])
+
   const summary = useMemo(() => buildSummary(timeline), [timeline])
+  const httpCalls = useMemo(() => buildHttpCalls(timeline), [timeline])
   const stats = useMemo(() => errorStats(timeline), [timeline])
 
-  const filtered = useMemo(() => {
+  const base = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return timeline.filter((item) => {
       if (needle && !itemText(item).toLowerCase().includes(needle)) return false
-      if (onlyProblems && !isProblem(item)) return false
+      if (category !== 'ALL' && categoryOf(item) !== category) return false
       if (item.kind === 'entry') {
         if (level !== 'ALL' && item.level !== level) return false
         if (thread !== 'ALL' && item.thread !== thread) return false
@@ -87,15 +133,31 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
       if (thread !== 'ALL' && item.thread !== thread) return false
       return true
     })
-  }, [timeline, query, level, thread, logger, onlyProblems])
+  }, [timeline, query, level, thread, logger, category])
 
-  const groups = useMemo(() => groupTimeline(filtered, groupMode), [filtered, groupMode])
+  const shown = useMemo(() => {
+    const visible = onlyProblems ? base.filter(isProblem) : base
+    if (!contextOn || !onlyProblems) return visible
+    const indexByItem = new Map(base.map((item, index) => [item, index]))
+    const keep = new Set<TimelineItem>()
+    for (const item of visible) {
+      const index = indexByItem.get(item)
+      if (index === undefined) continue
+      for (let j = Math.max(0, index - CONTEXT_LINES); j <= index; j++) keep.add(base[j])
+    }
+    return base.filter((item) => keep.has(item))
+  }, [base, onlyProblems, contextOn])
+
+  const deltas = useMemo(() => deltaMap(shown), [shown])
+  const groups = useMemo(() => groupTimeline(shown, groupMode), [shown, groupMode])
 
   function jump(id: string) {
     setQuery('')
     setLevel('ALL')
     setThread('ALL')
     setLogger('ALL')
+    setCategory('ALL')
+    setOnlyProblems(false)
     window.setTimeout(() => {
       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }, 60)
@@ -107,10 +169,43 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
     setLevel('ALL')
     setThread('ALL')
     setLogger('ALL')
+    setCategory('ALL')
     document.getElementById('timeline-scroll')?.scrollTo({ top: 0 })
   }
 
+  function timeCell(item: TimelineItem) {
+    const delta = deltas.get(item)
+    return (
+      <span className="flex w-20 shrink-0 flex-col font-mono text-xs text-zinc-400 dark:text-zinc-500">
+        <span>{shortTime(item.time)}</span>
+        {delta !== undefined ? (
+          <span
+            className={
+              delta >= 500
+                ? 'text-[10px] text-amber-600 dark:text-amber-400'
+                : 'text-[10px] text-zinc-400 dark:text-zinc-500'
+            }
+          >
+            {formatDelta(delta, t.deltaMs, t.deltaSec)}
+          </span>
+        ) : null}
+      </span>
+    )
+  }
+
+  function categoryBadge(item: TimelineItem) {
+    const value = categoryOf(item)
+    if (!value) return null
+    return (
+      <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${CATEGORY_CLASS[value]}`}>
+        {CATEGORY_LABEL[value]}
+      </span>
+    )
+  }
+
   function renderItem(item: TimelineItem) {
+    const dim = onlyProblems && contextOn && !isProblem(item) ? 'opacity-60' : ''
+
     if (item.kind === 'trace') {
       return (
         <li
@@ -120,9 +215,7 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
         >
           <details>
             <summary className="flex cursor-pointer select-none flex-wrap items-center gap-2 px-4 py-2 text-xs hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-              <span className="w-20 shrink-0 font-mono text-zinc-400 dark:text-zinc-500">
-                {shortTime(item.time)}
-              </span>
+              {timeCell(item)}
               <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
                 TRACE
               </span>
@@ -146,12 +239,20 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
         </li>
       )
     }
+
     if (item.kind === 'block') {
+      const pre = (
+        <pre className="mt-1.5 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-zinc-50 p-2.5 font-mono text-xs leading-relaxed text-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
+          <code>{item.error ? `[${t.blockError}] ${item.error}` : JSON.stringify(item.json, null, 2)}</code>
+        </pre>
+      )
       return (
-        <li key={`b-${item.fromNo}-${item.toNo}`} id={`timeline-block-${item.fromNo}`} className="flex gap-3 px-4 py-2.5">
-          <span className="w-20 shrink-0 font-mono text-xs text-zinc-400 dark:text-zinc-500">
-            {shortTime(item.time)}
-          </span>
+        <li
+          key={`b-${item.fromNo}-${item.toNo}`}
+          id={`timeline-block-${item.fromNo}`}
+          className={`flex gap-3 px-4 py-2.5 ${dim}`}
+        >
+          {timeCell(item)}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400">
@@ -160,28 +261,40 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
               <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {t.timelineLines(item.fromNo, item.toNo)}
               </span>
+              {categoryBadge(item)}
               {item.thread ? (
                 <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
                   {item.thread}
                 </span>
               ) : null}
+              {item.duplicateOf !== undefined ? (
+                <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                  {t.duplicate(item.duplicateOf)}
+                </span>
+              ) : null}
             </div>
-            <pre className="mt-1.5 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-zinc-50 p-2.5 font-mono text-xs leading-relaxed text-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
-              <code>{item.error ? `[${t.blockError}] ${item.error}` : JSON.stringify(item.json, null, 2)}</code>
-            </pre>
+            {item.duplicateOf !== undefined ? (
+              <details className="mt-1.5">
+                <summary className="cursor-pointer select-none text-[10px] text-zinc-400 dark:text-zinc-500">
+                  JSON
+                </summary>
+                {pre}
+              </details>
+            ) : (
+              pre
+            )}
           </div>
         </li>
       )
     }
+
     return (
       <li
         key={`e-${item.no}`}
         id={`timeline-item-${item.no}`}
-        className={`flex gap-3 px-4 py-2 ${levelBorder(item.level)}`}
+        className={`flex gap-3 px-4 py-2 ${levelBorder(item.level)} ${dim}`}
       >
-        <span className="w-20 shrink-0 font-mono text-xs text-zinc-400 dark:text-zinc-500">
-          {shortTime(item.time)}
-        </span>
+        {timeCell(item)}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500">#{item.no}</span>
@@ -190,6 +303,7 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
                 {item.level}
               </span>
             ) : null}
+            {categoryBadge(item)}
             {item.thread ? (
               <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
                 {item.thread}
@@ -235,6 +349,19 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
           {LEVELS.map((value) => (
             <option key={value} value={value}>
               {value === 'ALL' ? t.all : value}
+            </option>
+          ))}
+        </select>
+        <select
+          value={category}
+          onChange={(event) => setCategory(event.target.value as CategoryFilter)}
+          aria-label={t.category}
+          className={CONTROL}
+        >
+          <option value="ALL">{`${t.category}: ${t.all}`}</option>
+          {categories.map((value) => (
+            <option key={value} value={value}>
+              {CATEGORY_LABEL[value]}
             </option>
           ))}
         </select>
@@ -287,6 +414,18 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
         >
           {t.onlyProblems} ({issueCount})
         </button>
+        <button
+          type="button"
+          onClick={() => setContextOn((prev) => !prev)}
+          aria-pressed={contextOn}
+          className={
+            contextOn
+              ? 'rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-xs font-medium text-indigo-600 transition hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950'
+              : CONTROL
+          }
+        >
+          {t.context}
+        </button>
       </div>
 
       {issueCount > 0 ? (
@@ -305,12 +444,13 @@ export function TimelineView({ lang, timeline }: TimelineViewProps) {
       ) : null}
 
       <SummaryPanel lang={lang} rows={summary} onFocus={focus} />
+      <HttpCallsPanel lang={lang} calls={httpCalls} />
 
       <div id="timeline-scroll" className="min-h-0 flex-1 overflow-auto">
-        {filtered.length === 0 ? (
+        {shown.length === 0 ? (
           <p className="p-6 text-center text-xs text-zinc-500 dark:text-zinc-400">{t.noResults}</p>
         ) : groupMode === 'off' ? (
-          <ol className="divide-y divide-zinc-100 dark:divide-zinc-800">{filtered.map(renderItem)}</ol>
+          <ol className="divide-y divide-zinc-100 dark:divide-zinc-800">{shown.map(renderItem)}</ol>
         ) : (
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
             {groups.map((group) => (

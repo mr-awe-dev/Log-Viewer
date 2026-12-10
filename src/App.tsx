@@ -28,8 +28,16 @@ function readTheme(): Theme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
+function readStoredLog(): string {
+  try {
+    return localStorage.getItem('lastLog') ?? ''
+  } catch {
+    return ''
+  }
+}
+
 export default function App() {
-  const [raw, setRaw] = useState('')
+  const [raw, setRaw] = useState(readStoredLog)
   const [tab, setTab] = useState<Tab>('json')
   const [lang, setLang] = useState<Lang>('id')
   const [theme, setTheme] = useState<Theme>(readTheme)
@@ -47,6 +55,14 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang
   }, [lang])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lastLog', debounced)
+    } catch {
+      // storage full or unavailable: keep working without persistence
+    }
+  }, [debounced])
 
   const tabs: Tab[] =
     parsed.format === 'log-dump' ? ['json', 'timeline', 'voucher'] : ['json', 'voucher']
