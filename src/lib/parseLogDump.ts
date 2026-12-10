@@ -51,13 +51,15 @@ interface ParsedEntry {
 const NUMBER_RE = /^\d+$/
 const RECEIVED_RE = /^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/
 const PREFIX_RE = /^\s*__CONTENT__:\s?/
+const ANSI_RE = new RegExp(String.fromCharCode(27) + '\\[[0-9;]*m|\\[[0-9;]*m', 'g')
+const SUFFIX_RE = /\s*(?:Hide|Show)\s*$/i
 const TS_RE = /^(\d{4}-\d{2}-\d{2}T\S+)/
 const SPRING_RE =
-  /^(\d{4}-\d{2}-\d{2}T\S+)\s+([A-Z]+)\s+\d+\s+---\s+\[([^\]]*)\]\s+\[([^\]]*)\]\s+(\S+)\s*:\s?([\s\S]*)$/
+  /^(\d{4}-\d{2}-\d{2}T\S+)\s+([A-Z]+)\s+\d+\s+---\s+\[([^\]]*)\]\s+\[([^\]]*)\]\s+(?:\[[^\]]*\]\s+)*(\S+)\s*:\s?([\s\S]*)$/
 const JSON_START_CHARS = new Set(['{', '}', '[', ']', '"'])
 
-function stripPrefix(line: string): string {
-  return line.replace(PREFIX_RE, '')
+function cleanLine(line: string): string {
+  return line.replace(PREFIX_RE, '').replace(ANSI_RE, '').replace(SUFFIX_RE, '')
 }
 
 function splitEntries(input: string): RawEntry[] {
@@ -69,12 +71,12 @@ function splitEntries(input: string): RawEntry[] {
     const b = lines[i + 1]?.trim()
     const c = lines[i + 2]?.trim()
     if (NUMBER_RE.test(a) && b && RECEIVED_RE.test(b) && c?.startsWith('__CONTENT__')) {
-      current = { no: Number(a), receivedAt: b, content: stripPrefix(c) }
+      current = { no: Number(a), receivedAt: b, content: cleanLine(c) }
       entries.push(current)
       i += 2
       continue
     }
-    if (current && lines[i].trim()) current.content += '\n' + stripPrefix(lines[i])
+    if (current && lines[i].trim()) current.content += '\n' + cleanLine(lines[i])
   }
   return entries
 }

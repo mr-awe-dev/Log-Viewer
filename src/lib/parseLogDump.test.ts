@@ -61,4 +61,36 @@ describe('parseLogDump', () => {
     if (!block || block.kind !== 'block') throw new Error('expected block')
     expect(block.error).toBeDefined()
   })
+
+  it('strips ANSI color codes and the Hide suffix', () => {
+    const input = [
+      '1',
+      '12-09 18:46:11.012',
+      '__CONTENT__:[2m2026-12-09T18:46:10.642+07:00[0;39m [32m INFO[0;39m [35m1[0;39m [2m--- [sell-voucher] [nio-8080-exec-6] [71ae1a4e902a2e27a91f9388bf1f9d1c-5f83c65c27ad3263] [0;39m[36mi.c.x.s.delivery.CallbackController     [0;39m [2m:[0;39m  ====== RECEIVED START ====== [36c32609-bdfd-48c5-b54f-1bc776462b4d] [{"action":"GENERICFULFILLMENT"}]Hide',
+    ].join('\n')
+    const result = parseLogDump(input)
+    const entry = result.timeline[0]
+    if (entry.kind !== 'entry') throw new Error('expected entry')
+    expect(entry.level).toBe('INFO')
+    expect(entry.thread).toBe('nio-8080-exec-6')
+    expect(entry.logger).toBe('i.c.x.s.delivery.CallbackController')
+    expect(entry.message).toContain('RECEIVED START')
+    expect(entry.message).not.toContain('[2m')
+    expect(entry.message).not.toContain('Hide')
+    expect(entry.time).toBe('2026-12-09T18:46:10.642+07:00')
+  })
+
+  it('parses WARN lines with ANSI codes', () => {
+    const input = [
+      '1',
+      '12-09 18:46:11.012',
+      '__CONTENT__:[2m2026-12-09T18:46:10.504+07:00[0;39m [33m WARN[0;39m [35m1[0;39m [2m--- [sell-voucher] [ Thread-1138725] [                                                 ] [0;39m[36mid.co.xl.sellvoucher.utils.CommonUtils  [0;39m [2m:[0;39m failed parse yyyy-MM-dd HH:mm:ss : ',
+    ].join('\n')
+    const result = parseLogDump(input)
+    const entry = result.timeline[0]
+    if (entry.kind !== 'entry') throw new Error('expected entry')
+    expect(entry.level).toBe('WARN')
+    expect(entry.logger).toBe('id.co.xl.sellvoucher.utils.CommonUtils')
+    expect(entry.message).toContain('failed parse')
+  })
 })
