@@ -140,6 +140,9 @@ Log-dump rules:
   ```
 - The API token comes from the user per deploy; never write it to files.
 - `workers.dev` is blocked by the user's ISP; `pages.dev` is reachable.
+- Auto-deploy: `.github/workflows/deploy.yml` runs test/lint/build on push to
+  `main` and deploys when repo secrets `CLOUDFLARE_API_TOKEN` and
+  `CLOUDFLARE_ACCOUNT_ID` are set. (Pages Git integration is not connected.)
 
 ## Session log
 
