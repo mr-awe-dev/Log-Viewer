@@ -196,6 +196,37 @@ describe('parseLogDump', () => {
     expect(result.vouchers[0].msisdn).toBe('628111')
   })
 
+  it('parses entries with signed numbers and time-only received lines', () => {
+    const input = [
+      '-21',
+      '11:58:11.016',
+      '__CONTENT__:2026-12-11T11:58:10.859+07:00  INFO 1 --- [subscriber-profile-xbox] [io-8080-exec-45] .s.s.d.XBOXSubscriberProfilingController : {"XBOXResponse": {',
+      '-20',
+      '11:58:11.016',
+      '__CONTENT__:    "Subscriber_Number": 239685400,',
+      '-19',
+      '11:58:11.016',
+      '__CONTENT__:    "Result_Code": 0',
+      '-18',
+      '11:58:11.016',
+      '__CONTENT__:}}',
+      '+1',
+      '11:58:11.016',
+      '__CONTENT__:2026-12-11T11:58:10.899+07:00  INFO 1 --- [subscriber-profile-xbox] [io-8080-exec-65] okhttp3.OkHttpClient : <-- 500 http://amdocs-cm.apim-prod.svc.cluster.local:8080/invoke (19ms)',
+    ].join('\n')
+    expect(isLogDump(input)).toBe(true)
+    const result = parseLogDump(input)
+    const block = result.timeline.find((item) => item.kind === 'block')
+    if (!block || block.kind !== 'block') throw new Error('expected block')
+    expect(block.fromNo).toBe(-21)
+    expect(block.toNo).toBe(-18)
+    const json = block.json as { XBOXResponse: { Subscriber_Number: number; Result_Code: number } }
+    expect(json.XBOXResponse.Subscriber_Number).toBe(239685400)
+    expect(json.XBOXResponse.Result_Code).toBe(0)
+    const positive = result.timeline.find((item) => item.kind === 'entry' && item.no === 1)
+    expect(positive).toBeDefined()
+  })
+
   it('marks duplicate JSON blocks', () => {
     const input = entries([
       [1, '{'],

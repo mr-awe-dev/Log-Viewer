@@ -150,6 +150,14 @@ Log-dump rules:
   wrangler direct upload: https://log-viewer-eft.pages.dev (deployment `a2d8f0c6`, success).
 - Verified HTTP 200 both direct-to-Cloudflare and through the local ISP DNS.
 
+### 2026-12-11
+
+- Dump entries may have signed numbers (`-21`, `0`, `+1`) and time-only received
+  lines (`11:58:11.016`): `NUMBER_RE` and `RECEIVED_RE` relaxed.
+- Block prefix now keeps the JSON fragment on the preceding Spring line
+  (`{"XBOXResponse": {`), not just a lone `{`.
+- 39 tests pass; lint and build clean.
+
 ### 2026-12-10
 
 - Brainstormed and approved the design (see `docs/specs/2026-12-10-voucher-log-viewer-design.md`).

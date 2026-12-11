@@ -64,8 +64,8 @@ interface ParsedEntry {
   isJson: boolean
 }
 
-const NUMBER_RE = /^\d+$/
-const RECEIVED_RE = /^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/
+const NUMBER_RE = /^[+-]?\d+$/
+const RECEIVED_RE = /^(?:\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d{3}$/
 const PREFIX_RE = /^\s*__CONTENT__:\s?/
 const ANSI_RE = new RegExp(String.fromCharCode(27) + '\\[[0-9;]*m|\\[[0-9;]*m', 'g')
 const SUFFIX_RE = /\s*(?:Hide|Show)\s*$/i
@@ -375,10 +375,14 @@ export function parseLogDump(input: string): LogDumpResult {
     let fromNo = info[i].raw.no
     let blockTime = info[i].time
     const previous = info[i - 1]
-    if (previous && !previous.isJson && previous.raw.content.trim().endsWith('{')) {
-      prefix = '{'
-      fromNo = previous.raw.no
-      blockTime = previous.time ?? blockTime
+    if (previous && !previous.isJson) {
+      const content = previous.raw.content
+      const brace = content.indexOf('{')
+      if (brace !== -1 && content.trimEnd().endsWith('{')) {
+        prefix = content.slice(brace)
+        fromNo = previous.raw.no
+        blockTime = previous.time ?? blockTime
+      }
     }
     let j = i
     while (j + 1 < info.length && info[j + 1].isJson) j++
