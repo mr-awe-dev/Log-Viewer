@@ -143,6 +143,7 @@ Log-dump rules:
 - Auto-deploy: `.github/workflows/deploy.yml` runs test/lint/build on push to
   `main` and deploys when repo secrets `CLOUDFLARE_API_TOKEN` and
   `CLOUDFLARE_ACCOUNT_ID` are set. (Pages Git integration is not connected.)
+- GitHub Actions secrets configured; verifying the first automated deployment.
 
 ## Session log
 
@@ -161,7 +162,6 @@ Log-dump rules:
   (`{"XBOXResponse": {`), not just a lone `{`.
 - 39 tests pass; lint and build clean.
 - Cloudflare Pages project connected to GitHub; verifying auto-deploy on push.
-
 ### 2026-12-10
 
 - Brainstormed and approved the design (see `docs/specs/2026-12-10-voucher-log-viewer-design.md`).
