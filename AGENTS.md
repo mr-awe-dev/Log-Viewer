@@ -125,16 +125,30 @@ Log-dump rules:
 
 ## Git
 
-- Local repo initialized, default branch `master`.
-- No remote configured yet. Deploy target is Cloudflare Pages via Git.
+- Remote: `https://github.com/mr-awe-dev/Log-Viewer.git`
+- Branch `main`, tracks `origin/main`.
 
 ## Deploy
 
-1. Push to GitHub.
-2. Cloudflare Pages -> Connect to Git -> select repo.
-3. Framework preset Vite, build `npm run build`, output `dist`.
+- Live at https://log-viewer-eft.pages.dev (Cloudflare Pages project `log-viewer`).
+- Deployed by direct upload; account ID `6a6ffc1906dc17b4f7a5e4666ba76f80`:
+  ```powershell
+  $env:CLOUDFLARE_API_TOKEN = "<token from the user>"
+  $env:CLOUDFLARE_ACCOUNT_ID = "6a6ffc1906dc17b4f7a5e4666ba76f80"
+  npm run build
+  npx wrangler@latest pages deploy dist --project-name log-viewer --branch main
+  ```
+- The API token comes from the user per deploy; never write it to files.
+- `workers.dev` is blocked by the user's ISP; `pages.dev` is reachable.
 
 ## Session log
+
+### 2026-12-10 (deploy)
+
+- Pushed the repo to GitHub (`mr-awe-dev/Log-Viewer`, branch `main`).
+- Created Cloudflare Pages project `log-viewer` via API and deployed `dist` with
+  wrangler direct upload: https://log-viewer-eft.pages.dev (deployment `a2d8f0c6`, success).
+- Verified HTTP 200 both direct-to-Cloudflare and through the local ISP DNS.
 
 ### 2026-12-10
 
