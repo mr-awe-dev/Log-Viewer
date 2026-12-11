@@ -29,6 +29,7 @@ export interface SummaryRow {
   responseMessage?: string
   status?: string
   durationMs?: number
+  source?: string
 }
 
 export interface ErrorStats {
@@ -207,15 +208,70 @@ export function buildHttpCalls(timeline: TimelineItem[]): HttpCall[] {
   return calls
 }
 
-function walkJson(node: unknown, visit: (record: Record<string, unknown>) => void): void {
+const SOURCE_BY_KEY: Record<string, string> = {
+  insertVoucherList: 'Inject',
+  voucherInfo: 'List',
+  sellVoucherIrRq: 'IR',
+}
+
+function walkSource(
+  node: unknown,
+  source: string,
+  visit: (record: Record<string, unknown>, source: string) => void,
+): void {
   if (Array.isArray(node)) {
-    node.forEach((item) => walkJson(item, visit))
+    node.forEach((item) => walkSource(item, source, visit))
     return
   }
   if (!node || typeof node !== 'object') return
   const record = node as Record<string, unknown>
-  visit(record)
-  Object.values(record).forEach((value) => walkJson(value, visit))
+  visit(record, source)
+  const isHttpEnvelope = 'request' in record && 'response' in record
+  for (const [key, value] of Object.entries(record)) {
+    if (isHttpEnvelope && (key === 'request' || key === 'response')) continue
+    walkSource(value, SOURCE_BY_KEY[key] ?? source, visit)
+  }
+}
+
+function asString(value: unknown): string | undefined {
+  return value === undefined || value === null || value === '' ? undefined : String(value)
+}
+
+function rowFromRecord(record: Record<string, unknown>, source: string): SummaryRow | undefined {
+  let voucherTypeCode = asString(record.voucherTypeCode)
+  let msisdn = asString(record.msisdn ?? record.roMsisdn ?? record.targetMsisdn ?? record.targetPrimaryResourceValue)
+  let voucherPrice = asString(record.voucherPrice ?? record.grosirPrice)
+  let requestId = asString(record.requestId ?? record.masterTrxId ?? record.referenceId ?? record.bcReferenceId)
+  const aoName = asString(record.aoName ?? record.voucherDescription ?? record.grosirTypeDescription)
+  let rowSource = source
+
+  const params = record.param
+  if (Array.isArray(params)) {
+    const map: Record<string, string> = {}
+    for (const entry of params) {
+      if (!entry || typeof entry !== 'object') continue
+      const pair = entry as Record<string, unknown>
+      if (typeof pair.paramname !== 'string') continue
+      map[pair.paramname] = pair.paramvalue === undefined || pair.paramvalue === null ? '' : String(pair.paramvalue)
+    }
+    if (map['Request.voucherTypeCode']) {
+      voucherTypeCode ??= map['Request.voucherTypeCode']
+      msisdn ??= map['Request.MSISDN'] ?? map['Request.ROMSISDN']
+      voucherPrice ??= map['Request.voucherPrice']
+      requestId ??= map['Request.requestId']
+      if (!rowSource) rowSource = 'Callback'
+    }
+  }
+
+  if (!voucherTypeCode && !(msisdn && requestId)) return undefined
+  return {
+    requestId,
+    msisdn,
+    voucherTypeCode,
+    voucherPrice,
+    aoName,
+    source: rowSource || 'JSON',
+  }
 }
 
 function itemTime(item: TimelineItem): number | undefined {
@@ -272,13 +328,7 @@ export function buildSummary(timeline: TimelineItem[]): SummaryRow[] {
     const json = item.kind === 'block' ? item.json : item.kind === 'entry' ? item.payload : undefined
     if (!json) continue
 
-    let voucher: Record<string, unknown> | undefined
-    walkJson(json, (record) => {
-      const list = record.insertVoucherList
-      if (list && !voucher) {
-        const first = Array.isArray(list) ? list[0] : list
-        if (first && typeof first === 'object') voucher = first as Record<string, unknown>
-      }
+    walkSource(json, '', (record, source) => {
       const headerRs = record.headerRs
       if (headerRs && typeof headerRs === 'object') {
         const rs = headerRs as Record<string, unknown>
@@ -294,20 +344,16 @@ export function buildSummary(timeline: TimelineItem[]): SummaryRow[] {
               : undefined,
         })
       }
-    })
 
-    if (!voucher && !requestId) continue
-    const row: SummaryRow = {
-      requestId,
-      msisdn: voucher?.roMsisdn != null ? String(voucher.roMsisdn) : msisdn,
-      voucherTypeCode: voucher?.voucherTypeCode != null ? String(voucher.voucherTypeCode) : undefined,
-      voucherPrice: voucher?.voucherPrice != null ? String(voucher.voucherPrice) : undefined,
-      aoName: voucher?.aoName != null ? String(voucher.aoName) : undefined,
-    }
-    const dedupe = row.requestId ?? `${row.msisdn}-${row.voucherTypeCode}`
-    if (seen.has(dedupe)) continue
-    seen.add(dedupe)
-    rows.push(row)
+      const row = rowFromRecord(record, source)
+      if (!row) return
+      row.requestId ??= requestId
+      row.msisdn ??= msisdn
+      const dedupe = `${row.requestId ?? ''}|${row.msisdn ?? ''}|${row.voucherTypeCode ?? ''}`
+      if (dedupe === '||' || seen.has(dedupe)) return
+      seen.add(dedupe)
+      rows.push(row)
+    })
   }
 
   const spanOf = (row: SummaryRow): { first: number; last: number } | undefined => {

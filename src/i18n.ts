@@ -47,6 +47,7 @@ export const strings = {
     colRequest: 'Request ID',
     colResponse: 'Response',
     colDuration: 'Durasi',
+    colSource: 'Sumber',
     issues: (warn: number, error: number, failed: number) =>
       `${warn} WARN · ${error} ERROR · ${failed} blok gagal`,
     jumpToError: 'Ke error pertama',
@@ -116,6 +117,7 @@ export const strings = {
     colRequest: 'Request ID',
     colResponse: 'Response',
     colDuration: 'Duration',
+    colSource: 'Source',
     issues: (warn: number, error: number, failed: number) =>
       `${warn} WARN · ${error} ERROR · ${failed} failed blocks`,
     jumpToError: 'Jump to first error',

@@ -161,6 +161,16 @@ Log-dump rules:
 - Block prefix now keeps the JSON fragment on the preceding Spring line
   (`{"XBOXResponse": {`), not just a lone `{`.
 - 39 tests pass; lint and build clean.
+
+### 2026-12-11 (summary sources)
+
+- Transaction summary is no longer voucher-only: `buildSummary` walks blocks and
+  entry payloads with `walkSource`, collecting rows from `insertVoucherList`
+  (source `Inject`), `voucherInfo` (`List`), `sellVoucherIrRq` (`IR`), callback
+  `param` pairs (`Callback`) and any other object with voucher fields (`JSON`).
+- Rows are deduped by `requestId|msisdn|voucherTypeCode`; HTTP envelopes are not
+  descended into. Summary table gained a Source column.
+- 40 tests pass; lint and build clean.
 - Cloudflare Pages project connected to GitHub; verifying auto-deploy on push.
 ### 2026-12-10
 

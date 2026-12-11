@@ -168,8 +168,7 @@ describe('analyze', () => {
     expect(slowItems(items, deltas, 5000)).toEqual([])
   })
 
-  it('groups error messages with counts', () => {
-    const items: TimelineItem[] = [
+  it('groups error messages with counts', () => {    const items: TimelineItem[] = [
       { kind: 'entry', no: 1, time: null, type: 'spring', level: 'ERROR', message: 'boom' },
       { kind: 'entry', no: 2, time: null, type: 'spring', level: 'ERROR', message: 'boom' },
       { kind: 'entry', no: 3, time: null, type: 'spring', level: 'WARN', message: 'careful' },
@@ -180,5 +179,62 @@ describe('analyze', () => {
     expect(groups).toHaveLength(2)
     expect(groups[0]).toMatchObject({ message: 'boom', count: 3, firstNo: 1, firstId: 'timeline-item-1' })
     expect(groups[1]).toMatchObject({ message: 'careful', count: 1, level: 'WARN' })
+  })
+
+  it('collects transaction rows from multiple sources and dedupes them', () => {
+    const timeline: TimelineItem[] = [
+      {
+        kind: 'block',
+        fromNo: 1,
+        toNo: 1,
+        time: null,
+        json: { voucherInfo: [{ msisdn: '6281', voucherTypeCode: 'T1', voucherPrice: '1000' }] },
+      },
+      {
+        kind: 'block',
+        fromNo: 2,
+        toNo: 2,
+        time: null,
+        json: {
+          sellVoucherIrRq: {
+            msisdn: '6282',
+            targetMsisdn: '6283',
+            voucherTypeCode: 'T2',
+            voucherPrice: 2000,
+            referenceId: 'REF2',
+          },
+        },
+      },
+      {
+        kind: 'block',
+        fromNo: 3,
+        toNo: 3,
+        time: null,
+        json: [
+          {
+            action: 'GENERICFULFILLMENT',
+            param: [
+              { paramname: 'Request.voucherTypeCode', paramvalue: 'T3' },
+              { paramname: 'Request.MSISDN', paramvalue: '6284' },
+              { paramname: 'Request.requestId', paramvalue: 'R3' },
+            ],
+          },
+        ],
+      },
+      {
+        kind: 'block',
+        fromNo: 4,
+        toNo: 4,
+        time: null,
+        json: { voucherInfo: [{ msisdn: '6281', voucherTypeCode: 'T1', voucherPrice: '1000' }] },
+      },
+    ]
+    const rows = buildSummary(timeline)
+    expect(rows).toHaveLength(3)
+    expect(rows.map((row) => row.source)).toEqual(['List', 'IR', 'Callback'])
+    const callback = rows.find((row) => row.source === 'Callback')
+    expect(callback).toMatchObject({ voucherTypeCode: 'T3', msisdn: '6284', requestId: 'R3' })
+    const ir = rows.find((row) => row.source === 'IR')
+    expect(ir).toMatchObject({ msisdn: '6282', voucherTypeCode: 'T2', requestId: 'REF2' })
   })
 })

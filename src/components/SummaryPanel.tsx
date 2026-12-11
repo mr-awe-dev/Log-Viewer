@@ -25,6 +25,7 @@ export function SummaryPanel({ lang, rows, onFocus }: SummaryPanelProps) {
         <table className="w-full border-collapse">
           <thead className="sticky top-0 bg-white text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
             <tr>
+              <th className={CELL}>{t.colSource}</th>
               <th className={CELL}>{t.colRequest}</th>
               <th className={CELL}>{t.colMsisdn}</th>
               <th className={CELL}>{t.colType}</th>
@@ -41,6 +42,11 @@ export function SummaryPanel({ lang, rows, onFocus }: SummaryPanelProps) {
                   key={index}
                   className="border-t border-zinc-100 text-zinc-800 dark:border-zinc-800 dark:text-zinc-100"
                 >
+                  <td className={CELL}>
+                    <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                      {row.source ?? 'JSON'}
+                    </span>
+                  </td>
                   <td className={CELL}>
                     {row.requestId ? (
                       <button
