@@ -157,6 +157,7 @@ Log-dump rules:
 - Block prefix now keeps the JSON fragment on the preceding Spring line
   (`{"XBOXResponse": {`), not just a lone `{`.
 - 39 tests pass; lint and build clean.
+- Cloudflare Pages project connected to GitHub; verifying auto-deploy on push.
 
 ### 2026-12-10
 
